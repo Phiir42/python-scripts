@@ -333,7 +333,7 @@ def compute_percentages_by_donor(df: pd.DataFrame) -> pd.DataFrame:
                 sub_obj["__donor_token__"].astype(str) + "|" + sub_obj["__geno__"].astype(str)
             )
 
-            for donor_key, sub_d in sub_obj.groupby("__donor_key__"):
+            for _donor_key, sub_d in sub_obj.groupby("__donor_key__"):
                 n = len(sub_d)
                 # shouldn't happen with groupby, but guard anyway
                 if n == 0:

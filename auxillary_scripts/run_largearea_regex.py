@@ -70,7 +70,7 @@ def run_on_regex_sets(data_root: str) -> None:
     hardfails = []
     processed = []
 
-    for dirpath, dirnames, _ in os.walk(data_root):
+    for dirpath, _dirnames, _ in os.walk(data_root):
         base = os.path.basename(dirpath)
         if not FOLDER_PATTERN.fullmatch(base):
             continue

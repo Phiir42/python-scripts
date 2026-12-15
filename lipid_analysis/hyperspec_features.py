@@ -33,7 +33,6 @@ This module intentionally avoids any fingerprint-region logic.
 
 from __future__ import annotations
 
-
 import numpy as np
 import pandas as pd
 

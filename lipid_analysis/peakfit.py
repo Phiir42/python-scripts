@@ -296,7 +296,7 @@ def _make_default_params_from_config(config: dict[str, Any]) -> Parameters:
         )
 
     # Robust pruning: freeze selected peaks without collapsing bounds
-    drop_set = set(int(k) for k in pf.get("drop_peaks", []))
+    drop_set = {int(k) for k in pf.get("drop_peaks", [])}
     for i in range(7):
         idx = i + 1
         if idx in drop_set:
@@ -776,7 +776,7 @@ def _plot_peak_fit_debug(
 
     # Individual peak components
     colors = plt.cm.tab10.colors
-    ks = sorted({int(k[1:]) for k in fit_result.keys() if k.startswith("x") and k[1:].isdigit()})
+    ks = sorted({int(k[1:]) for k in fit_result if k.startswith("x") and k[1:].isdigit()})
     for idx, k in enumerate(ks):
         Ak = float(fit_result.get(f"A{k}", 0.0))
         x0 = float(fit_result.get(f"x{k}", 0.0))

@@ -6,7 +6,13 @@ target-version = "py310"
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4"]
 # E402: several scripts deliberately import after adjusting sys.path.
 # E501: long lines are left to the formatter; a few long strings and paths remain.
-ignore = ["E402", "E501"]
+# B023: the flagged lambdas and closures are called inside the same loop iteration.
+# B904: adding exception chaining would change the tracebacks the scripts print.
+# B905: zip(strict=True) raises where the current code silently truncates.
+# C408: dict(key=value) is kept where it reads as a parameter table.
+# SIM102, SIM105, SIM108: the nested or explicit forms are kept where they read better.
+# SIM300: the "yoda" comparisons it reports compare against a variable named U.
+ignore = ["E402", "E501", "B023", "B904", "B905", "C408", "SIM102", "SIM105", "SIM108", "SIM300"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["lipid_analysis"]

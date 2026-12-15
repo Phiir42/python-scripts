@@ -586,7 +586,7 @@ def analyze_largearea_nd2(nd2_path: str, config: dict) -> tuple[pd.DataFrame, pd
     usable = {m: int(ci) for m, ci in ch_map.items() if ci is not None}
 
     # NEW: choose all usable channels EXCEPT the excluded/non-cell ones
-    cell_markers = [m for m in usable.keys() if not _is_noncell_marker(m)]
+    cell_markers = [m for m in usable if not _is_noncell_marker(m)]
 
     # Sensible fallback: if everything was excluded, use all channels but warn.
     if not cell_markers:
@@ -704,7 +704,7 @@ def analyze_largearea_nd2(nd2_path: str, config: dict) -> tuple[pd.DataFrame, pd
             union_mask = np.zeros((H, W), dtype=bool)
 
             # Dynamically handle whatever layers have overrides (e.g., 1..4, or 1..5)
-            override_layers = sorted(int(k) for k in LAYER_SEGMENT_OVERRIDES_TUJ.keys())
+            override_layers = sorted(int(k) for k in LAYER_SEGMENT_OVERRIDES_TUJ)
             handled = np.zeros((H, W), dtype=bool)
 
             for lyr in override_layers:

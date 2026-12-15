@@ -895,7 +895,7 @@ def process_hyperspectral_series(
 
     # Score *each* CARS candidate using the already-built mask_image (9th corrected frame)
     best_tuple = (-np.inf, None, None, None)  # (r, v, path, mip_best)
-    for name, meta, fullp in cars_pool:
+    for _name, _meta, fullp in cars_pool:
         v, r, mip = _pearson_best_v(fullp, mask_image)
         if r > best_tuple[0]:
             best_tuple = (r, v, fullp, mip)
@@ -1198,7 +1198,7 @@ def process_hyperspectral_series(
             # 5) Collect peak rows (include widths and any present peaks)
             peak_indices = sorted(
                 int(k[1:])
-                for k in fit.keys()
+                for k in fit
                 if isinstance(k, str) and k.startswith("x") and k[1:].isdigit()
             )
             for k in peak_indices:

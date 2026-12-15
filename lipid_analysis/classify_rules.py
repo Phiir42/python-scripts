@@ -237,7 +237,7 @@ def classify_row(feat: pd.Series, rules: dict[str, Any]) -> RuleResult:
 def classify_table(feat_df: pd.DataFrame, rules: dict[str, Any] | None = None) -> pd.DataFrame:
     rules = rules or DEFAULT_RULES
     out = []
-    for idx, row in feat_df.iterrows():
+    for _idx, row in feat_df.iterrows():
         rr = classify_row(row, rules)
         out.append(
             {
