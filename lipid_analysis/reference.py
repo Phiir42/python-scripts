@@ -33,7 +33,9 @@ def _get_pixel_size_microns(nd2: ND2Reader) -> float:
     return px
 
 
-def tile_with_overlap(base: np.ndarray, target_shape: tuple[int, int], overlap: float = 0.05) -> np.ndarray:
+def tile_with_overlap(
+    base: np.ndarray, target_shape: tuple[int, int], overlap: float = 0.05
+) -> np.ndarray:
     """
     Tile a smaller 2D image `base` into a larger `target_shape` with fractional overlap.
     Overlap creates a smooth blending between tiles using linear weighting.
@@ -92,7 +94,6 @@ def tile_with_overlap(base: np.ndarray, target_shape: tuple[int, int], overlap: 
     # Normalize blended region
     wgt = np.clip(wgt, 1e-6, None)
     return acc / wgt
-
 
 
 def generate_reference_image(
@@ -169,7 +170,7 @@ def generate_reference_image(
     if target_shape is not None:
         ref_h, ref_w = normalized.shape
         tgt_h, tgt_w = target_shape
-    
+
         if tgt_h > ref_h or tgt_w > ref_w:
             logger.info(
                 "Reference image smaller than target; tiling with %.1f%% overlap to match %s",
@@ -177,7 +178,6 @@ def generate_reference_image(
                 target_shape,
             )
             normalized = tile_with_overlap(normalized, target_shape, overlap)
-
 
     # Ensure output directory exists
     out_dir = os.path.dirname(os.path.abspath(output_path))

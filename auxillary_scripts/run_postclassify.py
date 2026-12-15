@@ -24,14 +24,15 @@ Requirements: pandas, openpyxl. This file should be in the same folder as
 `classify_rules.py` and `hyperspec_features.py`, or run from the repo root
 so `lipid_analysis` is importable.
 """
+
 from __future__ import annotations
 
-import os
-import sys
-import re
 import glob
+import os
+import re
+import sys
 import traceback
-from typing import List, Optional, Iterable
+from collections.abc import Iterable
 
 import pandas as pd
 
@@ -39,17 +40,17 @@ import pandas as pd
 # USER SETTINGS
 # -------------------------
 BASE_DIR = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025"
-SHEET_OVERRIDE: Optional[str] = None   # e.g., "Peak Fits" or None to auto-detect
-DRY_RUN: bool = False                  # if True, don't write back to Excel
-CONSOLIDATE: bool = True               # write consolidated CSV in BASE_DIR
+SHEET_OVERRIDE: str | None = None  # e.g., "Peak Fits" or None to auto-detect
+DRY_RUN: bool = False  # if True, don't write back to Excel
+CONSOLIDATE: bool = True  # write consolidated CSV in BASE_DIR
 CONSOLIDATE_NAME: str = "Hyperspectral_Classification_Summary.csv"
 GLOB_PATTERN: str = "**/Hyperspectral_Results_*.xlsx"  # recursive discovery
-RULES_JSON: Optional[str] = None       # path to rules override JSON
+RULES_JSON: str | None = None  # path to rules override JSON
 # -------------------------
 
 # Try local imports first, fall back to package import if needed
 try:
-    from classify_rules import load_rules, classify_table
+    from classify_rules import classify_table, load_rules
     from hyperspec_features import compute_features_table
 except Exception:
     HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,7 +58,7 @@ except Exception:
     if PARENT not in sys.path:
         sys.path.insert(0, PARENT)
     try:
-        from lipid_analysis.classify_rules import load_rules, classify_table  # type: ignore
+        from lipid_analysis.classify_rules import classify_table, load_rules  # type: ignore
         from lipid_analysis.hyperspec_features import compute_features_table  # type: ignore
     except Exception as e:
         raise ImportError(
@@ -71,14 +72,15 @@ except Exception:
 # Helpers: discovery & sheet selection
 # -------------------------
 
-def discover_all(base_dir: str, pattern: str) -> List[str]:
+
+def discover_all(base_dir: str, pattern: str) -> list[str]:
     """Recursively find matching Excel workbooks under base_dir."""
     search = os.path.join(base_dir, pattern)
     files = sorted(glob.glob(search, recursive=True))
     return [f for f in files if os.path.isfile(f)]
 
 
-def pick_sheet(xlsx_path: str, override: Optional[str]) -> Optional[str]:
+def pick_sheet(xlsx_path: str, override: str | None) -> str | None:
     """Choose the appropriate sheet to read for peak fits."""
     try:
         xls = pd.ExcelFile(xlsx_path, engine="openpyxl")
@@ -96,6 +98,7 @@ def pick_sheet(xlsx_path: str, override: Optional[str]) -> Optional[str]:
 # -------------------------
 # Helpers: regex extraction from source_file path
 # -------------------------
+
 
 def parse_clinicogenotype(path_like: str) -> str:
     # Search the full relative path for robustness
@@ -126,7 +129,7 @@ RAW_ID_COL_CANDIDATES = ["DropletID", "Droplet_ID", "Lipid ID", "LipidID", "ID"]
 RAW_ANN_COLUMNS = ["Category", "Location", "Cell Marker", "LAMP2_Coloc"]
 
 
-def read_raw_annotations(xlsx_path: str) -> Optional[pd.DataFrame]:
+def read_raw_annotations(xlsx_path: str) -> pd.DataFrame | None:
     """Read Raw Data sheet and return a (id, annotations) table.
 
     Will attempt to detect an ID column among RAW_ID_COL_CANDIDATES and
@@ -179,7 +182,7 @@ def read_raw_annotations(xlsx_path: str) -> Optional[pd.DataFrame]:
     return rdf2
 
 
-def detect_out_id_column(df: pd.DataFrame) -> Optional[str]:
+def detect_out_id_column(df: pd.DataFrame) -> str | None:
     """Try to find the droplet ID column in the classifier output table."""
     for cand in RAW_ID_COL_CANDIDATES:
         if cand in df.columns:
@@ -196,12 +199,13 @@ def detect_out_id_column(df: pd.DataFrame) -> Optional[str]:
 # Core per-file classify + annotate
 # -------------------------
 
+
 def classify_single_file(
     filepath: str,
-    rules_json: Optional[str],
-    sheet_override: Optional[str],
+    rules_json: str | None,
+    sheet_override: str | None,
     write_back: bool,
-) -> Optional[pd.DataFrame]:
+) -> pd.DataFrame | None:
     sheet = pick_sheet(filepath, sheet_override)
     if sheet is None:
         print(f"[postclassify/spyder] Skipping (no readable sheets): {filepath}")
@@ -210,7 +214,9 @@ def classify_single_file(
     try:
         df = pd.read_excel(filepath, sheet_name=sheet, engine="openpyxl")
     except Exception as e:
-        print(f"[postclassify/spyder] Skipping {os.path.basename(filepath)}: failed to read '{sheet}' ({e})")
+        print(
+            f"[postclassify/spyder] Skipping {os.path.basename(filepath)}: failed to read '{sheet}' ({e})"
+        )
         return None
 
     rules = load_rules(rules_json)
@@ -247,9 +253,12 @@ def classify_single_file(
                 filepath, mode="a", engine="openpyxl", if_sheet_exists="replace"
             ) as writer:
                 out.to_excel(writer, sheet_name="Classification", index=False)
-            print(f"[postclassify/spyder] Wrote 'Classification' sheet → {os.path.basename(filepath)}")
+            print(
+                f"[postclassify/spyder] Wrote 'Classification' sheet → {os.path.basename(filepath)}"
+            )
         except TypeError:
             from openpyxl import load_workbook
+
             try:
                 wb = load_workbook(filepath)
                 if "Classification" in wb.sheetnames:
@@ -258,7 +267,9 @@ def classify_single_file(
                     wb.save(filepath)
                 with pd.ExcelWriter(filepath, mode="a", engine="openpyxl") as writer:
                     out.to_excel(writer, sheet_name="Classification", index=False)
-                print(f"[postclassify/spyder] Wrote 'Classification' sheet → {os.path.basename(filepath)}")
+                print(
+                    f"[postclassify/spyder] Wrote 'Classification' sheet → {os.path.basename(filepath)}"
+                )
             except Exception as e:
                 print(f"[postclassify/spyder] Failed Excel write for {filepath}: {e}")
         except Exception as e:
@@ -271,7 +282,10 @@ def classify_single_file(
 # Consolidation
 # -------------------------
 
-def consolidate(rows: Iterable[pd.DataFrame], records_meta: List[dict], base_dir: str, name: str) -> None:
+
+def consolidate(
+    rows: Iterable[pd.DataFrame], records_meta: list[dict], base_dir: str, name: str
+) -> None:
     """Combine all per-file tables into one CSV, adding source-derived fields."""
     dfs = []
     for r, meta in zip(rows, records_meta):
@@ -280,9 +294,9 @@ def consolidate(rows: Iterable[pd.DataFrame], records_meta: List[dict], base_dir
         r2 = r.copy()
         # add meta columns to each chunk
         r2.insert(0, "source_file", meta["source_file"])  # relative path under BASE_DIR
-        r2.insert(1, "sheet_used", meta["sheet_used"])    # actual sheet or 'auto'
+        r2.insert(1, "sheet_used", meta["sheet_used"])  # actual sheet or 'auto'
         r2.insert(2, "clinicogenotype", meta["clinicogenotype"])  # Control/AD33/AD44/Unknown
-        r2.insert(3, "cortical_layer", meta["cortical_layer"])    # L1..L6/WM/N/A
+        r2.insert(3, "cortical_layer", meta["cortical_layer"])  # L1..L6/WM/N/A
         dfs.append(r2)
 
     if not dfs:
@@ -302,6 +316,7 @@ def consolidate(rows: Iterable[pd.DataFrame], records_meta: List[dict], base_dir
 # Main runner
 # -------------------------
 
+
 def run() -> None:
     print("[postclassify/spyder] Starting…")
     if not os.path.isdir(BASE_DIR):
@@ -315,8 +330,8 @@ def run() -> None:
 
     print(f"[postclassify/spyder] Found {len(files)} workbook(s) under {BASE_DIR}\n")
 
-    all_rows: List[pd.DataFrame] = []
-    metas: List[dict] = []
+    all_rows: list[pd.DataFrame] = []
+    metas: list[dict] = []
     for i, fp in enumerate(files, 1):
         rel = os.path.relpath(fp, BASE_DIR)
         print(f"[{i}/{len(files)}] {rel}")

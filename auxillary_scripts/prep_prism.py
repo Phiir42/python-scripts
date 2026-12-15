@@ -12,28 +12,28 @@ Creates / replaces the following worksheets:
 """
 
 import pathlib
-import pandas as pd
-from openpyxl import load_workbook
-from typing import Optional
 from pathlib import Path
 
+import pandas as pd
+from openpyxl import load_workbook
+
 # ── USER SETTINGS ─────────────────────────────────────────────────────────────
-INPUT_FILE  = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\AD Lipid Statistics.xlsx"   # ← edit to your aggregated file
-OUTPUT_FILE = None        # leave None to get “…_prism.xlsx” in same folder
+INPUT_FILE = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\AD Lipid Statistics.xlsx"  # ← edit to your aggregated file
+OUTPUT_FILE = None  # leave None to get “…_prism.xlsx” in same folder
 # ──────────────────────────────────────────────────────────────────────────────
 
 # ── CONSTANTS ────────────────────────────────────────────────────────────────
 CELL_TYPES = ["Microglia", "Astrocytes", "Neurons"]
 METRICS = [
-    ("pure_lipid_percentage",       "Lipid Areas"),
-    ("lipofuscin_percentage",       "Lipofuscin Areas"),
+    ("pure_lipid_percentage", "Lipid Areas"),
+    ("lipofuscin_percentage", "Lipofuscin Areas"),
     ("lipid_lipofuscin_percentage", "Lipidated Lipofuscin Areas"),
-    ("myelination_percentage",      "Myelination Percentage"),
+    ("myelination_percentage", "Myelination Percentage"),
 ]
 FEATURES = [
-    ("pure_lipid_count",        "Lipid"),
-    ("lipofuscin_count",        "Lipofuscin"),
-    ("lipid_lipofuscin_count",  "Lipidated Lipofuscin"),
+    ("pure_lipid_count", "Lipid"),
+    ("lipofuscin_count", "Lipofuscin"),
+    ("lipid_lipofuscin_count", "Lipidated Lipofuscin"),
 ]
 CONDITIONS = ["Control", "AD33", "AD44"]
 # ──────────────────────────────────────────────────────────────────────────────
@@ -53,7 +53,9 @@ def build_prism_dataframe(xlsx: pathlib.Path, *, remove_zeros: bool = False) -> 
                 try:
                     df_sheet = pd.read_excel(xlsx, sheet_name=sheet)
                 except Exception as e:
-                    print(f"[WARN] Missing sheet '{sheet}' ({e}); filling empty column for metric '{metric_key}'.")
+                    print(
+                        f"[WARN] Missing sheet '{sheet}' ({e}); filling empty column for metric '{metric_key}'."
+                    )
                     cols.append(pd.Series(dtype="float64", name=metric_key))
                     continue
 
@@ -73,7 +75,9 @@ def build_prism_dataframe(xlsx: pathlib.Path, *, remove_zeros: bool = False) -> 
     return pd.concat(padded, axis=1)
 
 
-def build_prism_average_dataframe(xlsx: pathlib.Path, *, remove_zeros: bool = False) -> pd.DataFrame:
+def build_prism_average_dataframe(
+    xlsx: pathlib.Path, *, remove_zeros: bool = False
+) -> pd.DataFrame:
     series_list = []
     donors: set[str] = set()
 
@@ -84,7 +88,9 @@ def build_prism_average_dataframe(xlsx: pathlib.Path, *, remove_zeros: bool = Fa
                 try:
                     df_full = pd.read_excel(xlsx, sheet_name=sheet)
                 except Exception as e:
-                    print(f"[WARN] Missing sheet '{sheet}' ({e}); filling NA column for averages of '{metric_key}'.")
+                    print(
+                        f"[WARN] Missing sheet '{sheet}' ({e}); filling NA column for averages of '{metric_key}'."
+                    )
                     series_list.append(pd.Series(dtype="float64"))  # keep column position
                     continue
 
@@ -94,7 +100,9 @@ def build_prism_average_dataframe(xlsx: pathlib.Path, *, remove_zeros: bool = Fa
                 if metric_key in df_full.columns:
                     df = df_full[["file_name", metric_key]].copy()
                 else:
-                    print(f"[WARN] Sheet '{sheet}' lacks column '{metric_key}'; filling NA for averages.")
+                    print(
+                        f"[WARN] Sheet '{sheet}' lacks column '{metric_key}'; filling NA for averages."
+                    )
                     df = df_full[["file_name"]].copy()
                     df[metric_key] = pd.NA
 
@@ -118,8 +126,7 @@ def _write_headers(ws, start_col: int):
     for _metric_key, metric_title in METRICS:
         for cell in CELL_TYPES:
             start, end = col, col + len(CONDITIONS) - 1
-            ws.merge_cells(start_row=1, start_column=start,
-                           end_row=1,   end_column=end)
+            ws.merge_cells(start_row=1, start_column=start, end_row=1, end_column=end)
             ws.cell(row=1, column=start).value = f"{cell} {metric_title}"
             col = end + 1
     col = start_col
@@ -135,22 +142,22 @@ def _write_df(ws, df: pd.DataFrame, *, id_col: bool = False):
         ws.merge_cells(start_row=1, start_column=1, end_row=2, end_column=1)
         ws.cell(row=1, column=1, value="Donor (cond-stub)")
     for r, row in enumerate(df.itertuples(index=False), start=3):
-        for c, val in enumerate(row, start=1+offset):
+        for c, val in enumerate(row, start=1 + offset):
             ws.cell(row=r, column=c, value=val)
 
 
 def add_prism_sheets(infile: pathlib.Path, outfile: pathlib.Path) -> None:
     wb = load_workbook(infile)
-    df_raw    = build_prism_dataframe(infile, remove_zeros=False)
+    df_raw = build_prism_dataframe(infile, remove_zeros=False)
     df_raw_nz = build_prism_dataframe(infile, remove_zeros=True)
-    df_avg    = build_prism_average_dataframe(infile, remove_zeros=False)
+    df_avg = build_prism_average_dataframe(infile, remove_zeros=False)
     df_avg_nz = build_prism_average_dataframe(infile, remove_zeros=True)
 
     sheet_specs = [
-        ("Prism Prep",                    df_raw,     False),
-        ("Prism Averages",                df_avg,     True ),
-        ("Prism Prep (no zeros)",         df_raw_nz,  False),
-        ("Prism Averages (no zeros)",     df_avg_nz,  True ),
+        ("Prism Prep", df_raw, False),
+        ("Prism Averages", df_avg, True),
+        ("Prism Prep (no zeros)", df_raw_nz, False),
+        ("Prism Averages (no zeros)", df_avg_nz, True),
     ]
     for name, df, has_id in sheet_specs:
         if name in wb.sheetnames:
@@ -187,7 +194,9 @@ def add_prism_sheets(infile: pathlib.Path, outfile: pathlib.Path) -> None:
             xy_df = df_sheet[existing].dropna(subset=["myelination_percentage"])
             dropped = before - len(xy_df)
             if dropped:
-                print(f"[INFO] XY '{sheet_in}': dropped {dropped} rows without myelination_percentage")
+                print(
+                    f"[INFO] XY '{sheet_in}': dropped {dropped} rows without myelination_percentage"
+                )
 
             xy_df = xy_df.sort_values(by="myelination_percentage")
 
@@ -215,22 +224,20 @@ def add_prism_sheets(infile: pathlib.Path, outfile: pathlib.Path) -> None:
 
     # Long (averages across donors) sheet
     name_long_avg = "Fractions (long, averages)"
-    df_frac_avg = (
-        df_frac_long
-        .groupby(["condition", "cell_type", "feature"], as_index=False)[["has_pct", "none_pct"]]
-        .mean()
-    )
+    df_frac_avg = df_frac_long.groupby(["condition", "cell_type", "feature"], as_index=False)[
+        ["has_pct", "none_pct"]
+    ].mean()
     if name_long_avg in wb.sheetnames:
         del wb[name_long_avg]
     ws_long_avg = wb.create_sheet(name_long_avg)
     _write_df_simple(ws_long_avg, df_frac_avg)
 
     # Wide per-donor sheets for Prism (Has / None)
-    df_has_wide  = build_fraction_wide_dataframe(infile, state="has")
+    df_has_wide = build_fraction_wide_dataframe(infile, state="has")
     df_none_wide = build_fraction_wide_dataframe(infile, state="none")
 
     specs = [
-        ("Fractions (Has) — per donor",  df_has_wide,  "Has"),
+        ("Fractions (Has) — per donor", df_has_wide, "Has"),
         ("Fractions (None) — per donor", df_none_wide, "None"),
     ]
     for sheet_name, df_wide, state_title in specs:
@@ -241,8 +248,8 @@ def add_prism_sheets(infile: pathlib.Path, outfile: pathlib.Path) -> None:
         _write_df(ws, df_wide, id_col=True)
 
     wb.save(outfile)
-    
-    
+
+
 def build_feature_fraction_long(xlsx: pathlib.Path) -> pd.DataFrame:
     """
     Build a tidy (long) table with fractions per donor:
@@ -282,14 +289,16 @@ def build_feature_fraction_long(xlsx: pathlib.Path) -> pd.DataFrame:
                     else:
                         has_pct = pd.NA
                         none_pct = pd.NA
-                    rows.append({
-                        "cond_donor": donor,
-                        "condition": cond,
-                        "cell_type": cell,
-                        "feature": feat_label,
-                        "has_pct": has_pct,
-                        "none_pct": none_pct
-                    })
+                    rows.append(
+                        {
+                            "cond_donor": donor,
+                            "condition": cond,
+                            "cell_type": cell,
+                            "feature": feat_label,
+                            "has_pct": has_pct,
+                            "none_pct": none_pct,
+                        }
+                    )
     return pd.DataFrame(rows)
 
 
@@ -311,9 +320,9 @@ def build_fraction_wide_dataframe(xlsx: pathlib.Path, *, state: str = "has") -> 
         for _count_col, feat_label in FEATURES:
             for cond in CONDITIONS:
                 mask = (
-                    (long_df["cell_type"] == cell) &
-                    (long_df["feature"] == feat_label) &
-                    (long_df["condition"] == cond)
+                    (long_df["cell_type"] == cell)
+                    & (long_df["feature"] == feat_label)
+                    & (long_df["condition"] == cond)
                 )
                 s = long_df.loc[mask, ["cond_donor", value_col]].set_index("cond_donor")[value_col]
                 s = s.reindex(donors)
@@ -348,7 +357,7 @@ def _write_df_simple(ws, df: pd.DataFrame):
             ws.cell(row=r, column=c, value=val)
 
 
-def _as_path(p: Optional[str]) -> Path:
+def _as_path(p: str | None) -> Path:
     if p is None:
         raise ValueError("Expected a file path, got None (did you cancel the file chooser?)")
     return Path(p)

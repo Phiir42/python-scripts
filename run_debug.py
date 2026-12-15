@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import contextlib
 import sys
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator, List
 
 
 @contextlib.contextmanager
-def _patched_argv(new_argv: List[str]) -> Iterator[None]:
+def _patched_argv(new_argv: list[str]) -> Iterator[None]:
     """Temporarily replace sys.argv for argparse-based entrypoints."""
     old = sys.argv[:]
     sys.argv = list(new_argv)

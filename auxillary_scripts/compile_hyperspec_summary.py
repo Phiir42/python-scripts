@@ -22,21 +22,24 @@ from __future__ import annotations
 
 import argparse
 import re
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Callable, cast
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
 
 try:
     import matplotlib.pyplot as _plt  # type: ignore
-    plt: Optional[Any] = _plt  # treat pyplot as Any for mypy-friendly calls
+
+    plt: Any | None = _plt  # treat pyplot as Any for mypy-friendly calls
 except Exception:
     plt = None
 
 try:
     from scipy.stats import chi2_contingency as _chi2  # type: ignore
-    chi2_contingency: Optional[Callable[[np.ndarray], Tuple[Any, Any, Any, Any]]] = _chi2
+
+    chi2_contingency: Callable[[np.ndarray], tuple[Any, Any, Any, Any]] | None = _chi2
 except Exception:
     chi2_contingency = None
 
@@ -48,12 +51,15 @@ DEFAULT_CONDITION = "Unknown"
 # --- Optional convenience for running in Spyder without typing args ---
 if __name__ == "__main__":
     import sys
+
     if len(sys.argv) == 1:  # no CLI args
         # EDIT THESE TWO LINES:
         sys.argv += [
-            "--data-root", r"D:\OneDrive - Stanford\Research Documents\AD Project\2025",
-            "--out", r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\Summary",
-            "--make-plots",           # uncomment if you want plots
+            "--data-root",
+            r"D:\OneDrive - Stanford\Research Documents\AD Project\2025",
+            "--out",
+            r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\Summary",
+            "--make-plots",  # uncomment if you want plots
             # "--dry-run",              # uncomment to preview files
         ]
 
@@ -85,10 +91,32 @@ def infer_condition_from_path(path_like: str | Path) -> str:
     return DEFAULT_CONDITION
 
 
-COL_ALIASES: Dict[str, List[str]] = {
-    "droplet_id": ["DropletID", "Lipid ID", "droplet_id", "object_id", "id", "dropletid", "lipidid"],
-    "location": ["Location", "location", "compartment", "intra_extra", "intracellular_extracellular"],
-    "cell_type": ["Cell Marker", "cell marker", "cell_type", "cell", "marker", "cell_marker", "celltype"],
+COL_ALIASES: dict[str, list[str]] = {
+    "droplet_id": [
+        "DropletID",
+        "Lipid ID",
+        "droplet_id",
+        "object_id",
+        "id",
+        "dropletid",
+        "lipidid",
+    ],
+    "location": [
+        "Location",
+        "location",
+        "compartment",
+        "intra_extra",
+        "intracellular_extracellular",
+    ],
+    "cell_type": [
+        "Cell Marker",
+        "cell marker",
+        "cell_type",
+        "cell",
+        "marker",
+        "cell_marker",
+        "celltype",
+    ],
     "lamp2": [
         "LAMP2_Coloc",
         "LAMP2 Coloc",
@@ -101,13 +129,20 @@ COL_ALIASES: Dict[str, List[str]] = {
         "lamp2 coloc",
         "lamp2_coloc.",
     ],
-    "classification": ["class_label", "classification", "class", "label", "final_class", "droplet_class"],
+    "classification": [
+        "class_label",
+        "classification",
+        "class",
+        "label",
+        "final_class",
+        "droplet_class",
+    ],
 }
 
 TRUE_TOKENS: set[str] = {"1", "true", "t", "yes", "y", "coloc", "colocalized", "colocalised"}
 
 
-def pick_first_existing_column(df: pd.DataFrame, candidates: List[str]) -> Optional[str]:
+def pick_first_existing_column(df: pd.DataFrame, candidates: list[str]) -> str | None:
     # exact match (case insensitive)
     cols_lower = {c.lower(): c for c in df.columns}
     for cand in candidates:
@@ -122,7 +157,7 @@ def pick_first_existing_column(df: pd.DataFrame, candidates: List[str]) -> Optio
     return None
 
 
-def normalize_lamp2(value: Any) -> Optional[bool]:
+def normalize_lamp2(value: Any) -> bool | None:
     if pd.isna(value):
         return None
     if isinstance(value, (int, float)):
@@ -139,14 +174,14 @@ def normalize_lamp2(value: Any) -> Optional[bool]:
     return None
 
 
-def _read_sheet_safe(xls: pd.ExcelFile, name: str) -> Optional[pd.DataFrame]:
+def _read_sheet_safe(xls: pd.ExcelFile, name: str) -> pd.DataFrame | None:
     try:
         return pd.read_excel(xls, sheet_name=name)
     except Exception:
         return None
 
 
-def _merge_meta(base: pd.DataFrame, meta: Optional[pd.DataFrame]) -> pd.DataFrame:
+def _merge_meta(base: pd.DataFrame, meta: pd.DataFrame | None) -> pd.DataFrame:
     if meta is None or meta.empty:
         return base
 
@@ -175,7 +210,7 @@ def _merge_meta(base: pd.DataFrame, meta: Optional[pd.DataFrame]) -> pd.DataFram
         keep.add(lamp_col)
     rhs2 = rhs[list(keep)].copy()
 
-    rename_map: Dict[str, str] = {}
+    rename_map: dict[str, str] = {}
     if loc_col:
         rename_map[loc_col] = "_meta_location"
     if cell_col:
@@ -197,9 +232,7 @@ def _merge_meta(base: pd.DataFrame, meta: Optional[pd.DataFrame]) -> pd.DataFram
         merged["cell_type"] = merged["_meta_cell_type"]
 
     if "lamp2" in merged.columns and "_meta_lamp2" in merged.columns:
-        merged["lamp2"] = merged["lamp2"].combine_first(
-            merged["_meta_lamp2"].map(normalize_lamp2)
-        )
+        merged["lamp2"] = merged["lamp2"].combine_first(merged["_meta_lamp2"].map(normalize_lamp2))
     elif "_meta_lamp2" in merged.columns:
         merged["lamp2"] = merged["_meta_lamp2"].map(normalize_lamp2)
 
@@ -256,8 +289,8 @@ def load_classification_sheet(xlsx_path: Path) -> pd.DataFrame:
     return out
 
 
-def aggregate_distributions(tidy: pd.DataFrame) -> Dict[str, pd.DataFrame]:
-    results: Dict[str, pd.DataFrame] = {}
+def aggregate_distributions(tidy: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    results: dict[str, pd.DataFrame] = {}
 
     df = tidy.copy()
     df["cell_type"] = df["cell_type"].fillna("unspecified").replace({"nan": "unspecified"})
@@ -312,8 +345,8 @@ def aggregate_distributions(tidy: pd.DataFrame) -> Dict[str, pd.DataFrame]:
     return results
 
 
-def chi_square_tests(results: Dict[str, pd.DataFrame]) -> Dict[str, pd.DataFrame]:
-    out: Dict[str, pd.DataFrame] = {}
+def chi_square_tests(results: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    out: dict[str, pd.DataFrame] = {}
     if chi2_contingency is None:
         return out
 
@@ -342,7 +375,7 @@ def chi_square_tests(results: Dict[str, pd.DataFrame]) -> Dict[str, pd.DataFrame
     return out
 
 
-def make_plots(results: Dict[str, pd.DataFrame], out_dir: Path) -> None:
+def make_plots(results: dict[str, pd.DataFrame], out_dir: Path) -> None:
     if plt is None:
         print("matplotlib is not available; skipping plots.")
         return
@@ -409,7 +442,9 @@ def main() -> None:
         "--make-plots", action="store_true", help="If set, save basic bar charts (matplotlib)."
     )
     ap.add_argument(
-        "--dry-run", action="store_true", help="If set, print which files would be processed and exit."
+        "--dry-run",
+        action="store_true",
+        help="If set, print which files would be processed and exit.",
     )
     args = ap.parse_args()
 
@@ -424,7 +459,7 @@ def main() -> None:
         print("No Hyperspectral_Results_*.xlsx files found under:", args.data_root)
         return
 
-    all_rows: List[pd.DataFrame] = []
+    all_rows: list[pd.DataFrame] = []
     for path in xlsx_files:
         try:
             df = load_classification_sheet(path)

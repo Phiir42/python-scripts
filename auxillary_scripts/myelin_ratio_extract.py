@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 import re
 from pathlib import Path
+
 import pandas as pd
 
 # --------- USER-EDITABLE SETTINGS (test mode) ---------
-INPUT_FILE = Path(r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\AD3a\Hyperspectral_Myelin_AverageFits.xlsx")
-OUTPUT_FILE = Path(r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\Myelin_Ratio_ByClinicogenotype.xlsx")
+INPUT_FILE = Path(
+    r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\AD3a\Hyperspectral_Myelin_AverageFits.xlsx"
+)
+OUTPUT_FILE = Path(
+    r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\Myelin_Ratio_ByClinicogenotype.xlsx"
+)
 
 # Sheet names for output (Excel-safe: no / \ ? * [ ] : )
 SHEET_ALL = "All frames"
@@ -15,12 +20,13 @@ SHEET_AD44 = "AD APOE e4e4"
 
 # --------- Regex helpers ---------
 # Use alphanumeric-only boundaries so tokens like AD33_... still match
-_re_ctrl  = re.compile(r"(?<![A-Za-z0-9])(?:Ctrl|Control)(?![A-Za-z0-9])", flags=re.IGNORECASE)
-_re_ad33  = re.compile(r"(?<![A-Za-z0-9])AD33(?![A-Za-z0-9])", flags=re.IGNORECASE)
-_re_ad44  = re.compile(r"(?<![A-Za-z0-9])AD44(?![A-Za-z0-9])", flags=re.IGNORECASE)
+_re_ctrl = re.compile(r"(?<![A-Za-z0-9])(?:Ctrl|Control)(?![A-Za-z0-9])", flags=re.IGNORECASE)
+_re_ad33 = re.compile(r"(?<![A-Za-z0-9])AD33(?![A-Za-z0-9])", flags=re.IGNORECASE)
+_re_ad44 = re.compile(r"(?<![A-Za-z0-9])AD44(?![A-Za-z0-9])", flags=re.IGNORECASE)
 # Layer tokens such as L1..L6 or WM typically appear as standalone segments; \b is fine here,
 # but to be consistent we can also adopt the same boundary rule:
 _re_layer = re.compile(r"(?<![A-Za-z0-9])(L[1-6]|WM)(?![A-Za-z0-9])", flags=re.IGNORECASE)
+
 
 def clinicogenotype_from_folder(folder_str: str) -> str:
     if not isinstance(folder_str, str):
@@ -33,6 +39,7 @@ def clinicogenotype_from_folder(folder_str: str) -> str:
         return "AD APOE e4/e4"
     return None
 
+
 def cortical_layer_from_folder(folder_str: str) -> str:
     if not isinstance(folder_str, str):
         return None
@@ -40,6 +47,7 @@ def cortical_layer_from_folder(folder_str: str) -> str:
     if m:
         return m.group(1).upper()
     return None
+
 
 def process_single_file(xlsx_path: Path) -> pd.DataFrame:
     df = pd.read_excel(xlsx_path, sheet_name=0)
@@ -60,8 +68,19 @@ def process_single_file(xlsx_path: Path) -> pd.DataFrame:
     if "FrameIndex" not in df.columns:
         df["FrameIndex"] = range(1, len(df) + 1)
 
-    keep_cols = ["FrameIndex", "Folder", "A1", "A2", "A3", "A6", "R", "clinicogenotype", "cortical_layer"]
+    keep_cols = [
+        "FrameIndex",
+        "Folder",
+        "A1",
+        "A2",
+        "A3",
+        "A6",
+        "R",
+        "clinicogenotype",
+        "cortical_layer",
+    ]
     return df[keep_cols]
+
 
 def main():
     # Root directory containing session subfolders (AD3a, AD3b, ..., AD4f, etc.)
@@ -105,6 +124,7 @@ def main():
         )
 
     print(f"Wrote: {OUTPUT_FILE}")
+
 
 if __name__ == "__main__":
     main()

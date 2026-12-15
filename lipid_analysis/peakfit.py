@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """
 Peak-fitting utilities for CARS CH-band spectra.
 
@@ -13,10 +11,13 @@ Features
 - Batch χ² accumulation utilities and optional plot capture to PDF/PNG/PPTX.
 """
 
+from __future__ import annotations
+
 import logging
 import math
 import os
-from typing import Any, Dict, List, MutableMapping, Optional, Tuple
+from collections.abc import MutableMapping
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -40,7 +41,7 @@ logger.setLevel(LOG_LEVEL)
 # ---------------------------------------------------------------------
 # Debug capture of plots (PNG + multipage PDF + optional PPTX)
 # ---------------------------------------------------------------------
-_DEBUG_CAPTURE: Dict[str, Any] = {
+_DEBUG_CAPTURE: dict[str, Any] = {
     "save_dir": None,  # type: Optional[str]
     "pdf": None,  # type: Optional[PdfPages]
     "paths": [],  # type: List[str]
@@ -93,7 +94,7 @@ def finish_debug_capture(make_pptx: bool = True, pptx_name: str = "fits.pptx") -
 _CHI2_SUM: float = 0.0
 _CHI2_COUNT: int = 0
 _CHI2_NONCONV: int = 0
-_CHI2_ITEMS: List[Dict[str, Any]] = []  # optional detail records
+_CHI2_ITEMS: list[dict[str, Any]] = []  # optional detail records
 
 
 def chi2_reset() -> None:
@@ -156,7 +157,7 @@ def chi2_add(
     )
 
 
-def report_chi2_summary() -> Dict[str, Any]:
+def report_chi2_summary() -> dict[str, Any]:
     """
     Log and return a dict with χ² summary stats (sum/mean/n/non-converged)
     and details of the worst five (finite) χ² cases.
@@ -247,7 +248,7 @@ def _residual(
     par: MutableMapping[str, Any],
     x: npt.ArrayLike,
     y: npt.ArrayLike,
-    w: Optional[npt.ArrayLike] = None,
+    w: npt.ArrayLike | None = None,
 ) -> np.ndarray:
     """Residual function for least-squares: model(x) - y, optionally weighted."""
     r = _cars_model_complex(x, par) - np.asarray(y, dtype=float)
@@ -259,19 +260,17 @@ def _residual(
 # ---------------------------------------------------------------------
 # Parameter seeding
 # ---------------------------------------------------------------------
-def _make_default_params_from_config(config: Dict[str, Any]) -> Parameters:
+def _make_default_params_from_config(config: dict[str, Any]) -> Parameters:
     """Create lmfit Parameters with seeds/bounds driven by `config['peak_fit']`."""
-    pf: Dict[str, Any] = config.get("peak_fit", {})
+    pf: dict[str, Any] = config.get("peak_fit", {})
 
-    centers_seed = pf.get(
-        "centers_seed", [2859.9, 2884.7, 2936.0, 3020.0, 2812.0, 2908.6, 2967.7]
-    )
+    centers_seed = pf.get("centers_seed", [2859.9, 2884.7, 2936.0, 3020.0, 2812.0, 2908.6, 2967.7])
     centers_low = pf.get("centers_low", [2845, 2875, 2925, 3012, 2805, 2900, 2950])
     centers_high = pf.get("centers_high", [2865, 2895, 2943, 3026, 2825, 2920, 3000])
 
     amps_seed = pf.get("amps_seed", [13.92, 8.84, 7.08, 0.50, 1.25, 9.77, -1.41])
-    amp_min = pf.get("amp_min", None)
-    amp_max = pf.get("amp_max", None)
+    amp_min = pf.get("amp_min")
+    amp_max = pf.get("amp_max")
 
     # Wider mins for peaks that tend to needle (1,2,6). Allow w4 to be broader.
     widths_seed = pf.get("widths_seed", [10, 12, 14.8, 14, 20, 12, 22])
@@ -281,15 +280,15 @@ def _make_default_params_from_config(config: Dict[str, Any]) -> Parameters:
     p = Parameters()
     for i in range(7):
         p.add(
-            f"x{i+1}",
+            f"x{i + 1}",
             value=centers_seed[i],
             min=centers_low[i],
             max=centers_high[i],
             vary=True,
         )
-        p.add(f"A{i+1}", value=amps_seed[i], min=amp_min, max=amp_max, vary=True)
+        p.add(f"A{i + 1}", value=amps_seed[i], min=amp_min, max=amp_max, vary=True)
         p.add(
-            f"w{i+1}",
+            f"w{i + 1}",
             value=widths_seed[i],
             min=widths_low[i],
             max=widths_high[i],
@@ -297,7 +296,7 @@ def _make_default_params_from_config(config: Dict[str, Any]) -> Parameters:
         )
 
     # Robust pruning: freeze selected peaks without collapsing bounds
-    drop_set = set(int(k) for k in pf.get("drop_peaks", []))
+    drop_set = {int(k) for k in pf.get("drop_peaks", [])}
     for i in range(7):
         idx = i + 1
         if idx in drop_set:
@@ -393,8 +392,8 @@ def _make_default_params_from_config(config: Dict[str, Any]) -> Parameters:
 def _seed_centers_from_data(
     x: npt.ArrayLike,
     y: npt.ArrayLike,
-    target_centers: Tuple[int, ...] = (2855, 2890, 2935, 3019, 2812, 2909, 2968),
-) -> List[float]:
+    target_centers: tuple[int, ...] = (2855, 2890, 2935, 3019, 2812, 2909, 2968),
+) -> list[float]:
     """Estimate center seeds by finding nearby peaks to `target_centers`."""
     from skimage.filters import gaussian  # optional dependency
 
@@ -404,7 +403,7 @@ def _seed_centers_from_data(
     prom = float(np.percentile(y_s, 60) / 6.0)
     pk_idx, _ = find_peaks(y_s, prominence=prom, distance=2)
     pk_x = x_arr[pk_idx]
-    centers: List[float] = []
+    centers: list[float] = []
     for t in target_centers:
         val = float(t if len(pk_x) == 0 else pk_x[np.argmin(np.abs(pk_x - t))])
         centers.append(val)
@@ -419,7 +418,7 @@ def _supporting_line_under_curve(
     y_raw: npt.ArrayLike,
     tol_frac: float = 0.005,
     smooth_sigma: float = 0.0,
-) -> Tuple[float, float]:
+) -> tuple[float, float]:
     """
     Return slope m and intercept c of the highest line y = m*x + c
     that never exceeds the (optionally smoothed) raw spectrum.
@@ -437,6 +436,7 @@ def _supporting_line_under_curve(
     if smooth_sigma > 0:
         try:
             from skimage.filters import gaussian  # optional
+
             y_check = gaussian(y_f, sigma=smooth_sigma, preserve_range=True)
         except Exception:
             y_check = y_f
@@ -477,7 +477,7 @@ def _supporting_line_under_curve(
 # ---------------------------------------------------------------------
 # Fitting utilities
 # ---------------------------------------------------------------------
-def _weights_for_fit(x: npt.ArrayLike, pf: Dict[str, Any]) -> np.ndarray:
+def _weights_for_fit(x: npt.ArrayLike, pf: dict[str, Any]) -> np.ndarray:
     """Construct gentle spectral weights emphasizing shoulders and edges."""
     x_arr = np.asarray(x, dtype=float)
     w = np.ones_like(x_arr, dtype=float)
@@ -502,7 +502,7 @@ def _run_once(
     params: Parameters,
     x: npt.ArrayLike,
     y: npt.ArrayLike,
-    w: Optional[npt.ArrayLike] = None,
+    w: npt.ArrayLike | None = None,
     loss: str = "soft_l1",
 ) -> Any:
     """Single least-squares run with configured loss and caps."""
@@ -534,11 +534,11 @@ def _fit_with_retries(
     base_params: Parameters,
     x: npt.ArrayLike,
     y: npt.ArrayLike,
-    w: Optional[npt.ArrayLike],
+    w: npt.ArrayLike | None,
     retries: int = 4,
-) -> Tuple[Any, Parameters]:
+) -> tuple[Any, Parameters]:
     """Try a base run plus several jittered restarts; return best result & params."""
-    best: Optional[Any] = None
+    best: Any | None = None
     best_params: Parameters = base_params
 
     # Try two loss types for stubborn cases
@@ -574,8 +574,8 @@ def _fit_with_retries(
 # Public API
 # ---------------------------------------------------------------------
 def fit_cars_peaks(
-    wavenumbers_cm1: npt.ArrayLike, intensity: npt.ArrayLike, config: Dict[str, Any]
-) -> Dict[str, Any]:
+    wavenumbers_cm1: npt.ArrayLike, intensity: npt.ArrayLike, config: dict[str, Any]
+) -> dict[str, Any]:
     """
     Fit a CARS CH-band spectrum.
 
@@ -638,8 +638,8 @@ def fit_cars_peaks(
     cfg_for_fit_pf["BL_xright_seed"] = float(x_max)
     cfg_for_fit["peak_fit"] = cfg_for_fit_pf
 
-    def _pack_output(res: Any, params: Parameters, label: str) -> Dict[str, Any]:
-        out: Dict[str, Any] = {f"x{k}": params[f"x{k}"].value for k in range(1, 8)}
+    def _pack_output(res: Any, params: Parameters, label: str) -> dict[str, Any]:
+        out: dict[str, Any] = {f"x{k}": params[f"x{k}"].value for k in range(1, 8)}
         out.update({f"A{k}": params[f"A{k}"].value for k in range(1, 8)})
         out.update({f"w{k}": params[f"w{k}"].value for k in range(1, 8)})
 
@@ -668,9 +668,8 @@ def fit_cars_peaks(
         msg = str(getattr(res, "message", "")).lower()
         redchi_val = float(getattr(res, "redchi", float("nan")))
         raw_success = bool(getattr(res, "success", False))
-        heuristic_ok = (
-            (math.isfinite(redchi_val) and redchi_val < 2e-2)
-            or ("gtol" in msg or "xtol" in msg or "ftol" in msg)
+        heuristic_ok = (math.isfinite(redchi_val) and redchi_val < 2e-2) or (
+            "gtol" in msg or "xtol" in msg or "ftol" in msg
         )
 
         out.update(
@@ -723,7 +722,7 @@ def fit_cars_peaks(
 def _plot_peak_fit_debug(
     x_cm1: npt.ArrayLike,
     y_vals: npt.ArrayLike,
-    fit_result: Dict[str, Any],
+    fit_result: dict[str, Any],
     droplet_id: Any,
     category: str,
     location: str,
@@ -748,7 +747,7 @@ def _plot_peak_fit_debug(
     plt.scatter(x_arr, y_arr, c="k", s=25, marker="o", label="Raw points")
 
     # Total fit (prefer precomputed y_fit which already includes baseline)
-    y_fit_norm = fit_result.get("y_fit", None)
+    y_fit_norm = fit_result.get("y_fit")
     if y_fit_norm is not None:
         y_fit_norm_arr = np.asarray(y_fit_norm, dtype=float)
         try:
@@ -777,13 +776,7 @@ def _plot_peak_fit_debug(
 
     # Individual peak components
     colors = plt.cm.tab10.colors
-    ks = sorted(
-        {
-            int(k[1:])
-            for k in fit_result.keys()
-            if k.startswith("x") and k[1:].isdigit()
-        }
-    )
+    ks = sorted({int(k[1:]) for k in fit_result if k.startswith("x") and k[1:].isdigit()})
     for idx, k in enumerate(ks):
         Ak = float(fit_result.get(f"A{k}", 0.0))
         x0 = float(fit_result.get(f"x{k}", 0.0))
@@ -820,7 +813,9 @@ def _plot_peak_fit_debug(
         if _DEBUG_CAPTURE["pdf"] is not None:
             _DEBUG_CAPTURE["pdf"].savefig(fig, bbox_inches="tight")
         if _DEBUG_CAPTURE["save_dir"] is not None:
-            stem = f"fit_{int(droplet_id):04d}" if str(droplet_id).isdigit() else f"fit_{droplet_id}"
+            stem = (
+                f"fit_{int(droplet_id):04d}" if str(droplet_id).isdigit() else f"fit_{droplet_id}"
+            )
             png_path = os.path.join(_DEBUG_CAPTURE["save_dir"], f"{stem}.png")
             fig.savefig(png_path, dpi=200, bbox_inches="tight")
             _DEBUG_CAPTURE["paths"].append(png_path)

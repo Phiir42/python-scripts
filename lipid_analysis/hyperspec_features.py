@@ -33,8 +33,6 @@ This module intentionally avoids any fingerprint-region logic.
 
 from __future__ import annotations
 
-from typing import Dict, List
-
 import numpy as np
 import pandas as pd
 
@@ -79,9 +77,9 @@ def _pivot_peak_fits_long(df_long: pd.DataFrame) -> pd.DataFrame:
     if width_col is not None:
         df[width_col] = pd.to_numeric(df[width_col], errors="coerce")
 
-    out_rows: List[Dict] = []
+    out_rows: list[dict] = []
     for droplet, grp in df.groupby("Lipid ID", sort=False):
-        row: Dict[str, float] = {"DropletID": droplet}
+        row: dict[str, float] = {"DropletID": droplet}
         centers = grp["Center_cm^-1"].to_numpy(dtype=float)
         amps = grp["Amplitude"].to_numpy(dtype=float)
         widths = grp[width_col].to_numpy(dtype=float) if width_col is not None else None
@@ -181,10 +179,10 @@ def compute_features_table(df_peak_fits: pd.DataFrame) -> pd.DataFrame:
     denom12I = (I2850 + I2885).replace(0, np.nan)
     denomBGI = (I2885 + I2935 + I2960).replace(0, np.nan)
 
-    out["R_pack"] = (I2885 / denom1I).astype(float)           # packing/order
-    out["U"] = (I3010 / denom1I).astype(float)                 # unsaturation
+    out["R_pack"] = (I2885 / denom1I).astype(float)  # packing/order
+    out["U"] = (I3010 / denom1I).astype(float)  # unsaturation
     out["R_hi"] = ((I2935 + I2960) / denom12I).astype(float)
-    out["Rbg_I"] = (I2850 / denomBGI).astype(float)            # myelin guard (Option B)
+    out["Rbg_I"] = (I2850 / denomBGI).astype(float)  # myelin guard (Option B)
 
     # Optional fields expected by the classifier; default if absent
     if "SNR_fit" not in out.columns:

@@ -20,14 +20,16 @@ Requirements:
 
 from pathlib import Path
 
-import pandas as pd
 import matplotlib.pyplot as plt
+import pandas as pd
 import seaborn as sns
 
 # -----------------------------
 # USER SETTINGS
 # -----------------------------
-EXCEL_FILE = r"D:/OneDrive - Stanford/Research Documents/AD Project/2025/AD Lipid Statistics_prism.xlsx"
+EXCEL_FILE = (
+    r"D:/OneDrive - Stanford/Research Documents/AD Project/2025/AD Lipid Statistics_prism.xlsx"
+)
 OUTPUT_DIR = "plots"  # created if missing
 
 # Which cell types / conditions do we expect as sheet names like "Control Microglia"
@@ -57,15 +59,16 @@ OBJECTS = {
 # Plot look
 FIGSIZE = (6, 4)
 DPI = 600
-BINS_PERCENTAGES = 100         # number of bins for percentages (0..100)
-DROP_ZERO_COUNTS = True        # set True to remove zero-count cells from histograms
-DROP_ZERO_PERCENTS = True      # set True to remove zero-percent cells from histograms
-STYLE = "white"            # seaborn style
+BINS_PERCENTAGES = 100  # number of bins for percentages (0..100)
+DROP_ZERO_COUNTS = True  # set True to remove zero-count cells from histograms
+DROP_ZERO_PERCENTS = True  # set True to remove zero-percent cells from histograms
+STYLE = "white"  # seaborn style
 PALETTE = {
-    "Control": "blue",      # control blue-based
-    "AD33": "magenta",      # AD33 magenta-based
-    "AD44": "red"           # AD44 red-based
+    "Control": "blue",  # control blue-based
+    "AD33": "magenta",  # AD33 magenta-based
+    "AD44": "red",  # AD44 red-based
 }
+
 
 # -----------------------------
 # HELPERS
@@ -78,19 +81,29 @@ def safe_read_sheet(xlsx_path, sheet_name):
         print(f"[WARN] Could not load sheet '{sheet_name}': {e}")
         return None
 
+
 def int_bins_for_counts(series: pd.Series):
     """Create integer-aligned bins for counts if feasible; else fallback."""
     s = series.dropna()
     s_min, s_max = int(s.min()), int(s.max())
     return list(range(s_min, s_max + 2))
 
+
 def percentage_bins():
     """Fixed bins 0..100 for percentages."""
     return BINS_PERCENTAGES
 
+
 def make_hist(
-    df: pd.DataFrame, value_col: str, hue_col: str, title: str,
-    xlabel: str, ylabel: str, outfile: Path, cumulative: bool, bins
+    df: pd.DataFrame,
+    value_col: str,
+    hue_col: str,
+    title: str,
+    xlabel: str,
+    ylabel: str,
+    outfile: Path,
+    cumulative: bool,
+    bins,
 ):
     """Generic histogram plotter with seaborn."""
     if df is None or df.empty:
@@ -109,7 +122,7 @@ def make_hist(
         cumulative=cumulative,
         palette=PALETTE,
         fill=False,
-        linewidth=2
+        linewidth=2,
     )
     plt.title(title)
     plt.xlabel(xlabel)
@@ -118,6 +131,7 @@ def make_hist(
     plt.savefig(outfile, dpi=DPI)
     plt.close()
     print(f"[OK] Saved: {outfile}")
+
 
 # -----------------------------
 # MAIN
@@ -152,9 +166,7 @@ def main():
             # ---- COUNTS ----
             counts_col = meta["count_col"]
             if counts_col in data.columns:
-                df_counts = data[["condition", counts_col]].rename(
-                    columns={counts_col: "value"}
-                )
+                df_counts = data[["condition", counts_col]].rename(columns={counts_col: "value"})
                 if DROP_ZERO_COUNTS:
                     df_counts = df_counts[df_counts["value"] != 0]
                 df_counts = df_counts.dropna(subset=["value"])
@@ -168,17 +180,29 @@ def main():
                 # Non-cumulative
                 outfile = outdir / f"{cell}_{key}_count_hist.png"
                 make_hist(
-                    df_counts, "value", "condition",
-                    title, xlabel, ylabel, outfile,
-                    cumulative=False, bins=bins_counts
+                    df_counts,
+                    "value",
+                    "condition",
+                    title,
+                    xlabel,
+                    ylabel,
+                    outfile,
+                    cumulative=False,
+                    bins=bins_counts,
                 )
 
                 # Cumulative
                 outfile = outdir / f"{cell}_{key}_count_cdf.png"
                 make_hist(
-                    df_counts, "value", "condition",
-                    f"{title} (Cumulative)", xlabel, "Cumulative Probability",
-                    outfile, cumulative=True, bins=bins_counts
+                    df_counts,
+                    "value",
+                    "condition",
+                    f"{title} (Cumulative)",
+                    xlabel,
+                    "Cumulative Probability",
+                    outfile,
+                    cumulative=True,
+                    bins=bins_counts,
                 )
             else:
                 print(f"[WARN] Missing column '{counts_col}' for {cell}/{key}")
@@ -186,9 +210,7 @@ def main():
             # ---- PERCENTAGES ----
             pct_col = meta["pct_col"]
             if pct_col in data.columns:
-                df_pct = data[["condition", pct_col]].rename(
-                    columns={pct_col: "value"}
-                )
+                df_pct = data[["condition", pct_col]].rename(columns={pct_col: "value"})
                 if DROP_ZERO_PERCENTS:
                     df_pct = df_pct[df_pct["value"] != 0]
                 df_pct = df_pct.dropna(subset=["value"])
@@ -202,22 +224,35 @@ def main():
                 # Non-cumulative
                 outfile = outdir / f"{cell}_{key}_pct_hist.png"
                 make_hist(
-                    df_pct, "value", "condition",
-                    title, xlabel, ylabel, outfile,
-                    cumulative=False, bins=bins_pct
+                    df_pct,
+                    "value",
+                    "condition",
+                    title,
+                    xlabel,
+                    ylabel,
+                    outfile,
+                    cumulative=False,
+                    bins=bins_pct,
                 )
 
                 # Cumulative
                 outfile = outdir / f"{cell}_{key}_pct_cdf.png"
                 make_hist(
-                    df_pct, "value", "condition",
-                    f"{title} (Cumulative)", xlabel, "Cumulative Probability",
-                    outfile, cumulative=True, bins=bins_pct
+                    df_pct,
+                    "value",
+                    "condition",
+                    f"{title} (Cumulative)",
+                    xlabel,
+                    "Cumulative Probability",
+                    outfile,
+                    cumulative=True,
+                    bins=bins_pct,
                 )
             else:
                 print(f"[WARN] Missing column '{pct_col}' for {cell}/{key}")
 
     print("\nAll done.")
+
 
 if __name__ == "__main__":
     main()

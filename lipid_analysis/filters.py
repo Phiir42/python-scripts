@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Mapping, Sequence, Tuple
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
@@ -15,7 +15,7 @@ from .constants import EAST_SHADOWS_KERNEL, LOG_LEVEL
 logger = logging.getLogger(__name__)
 logger.setLevel(LOG_LEVEL)
 
-RGBTuple = Tuple[int, int, int]
+RGBTuple = tuple[int, int, int]
 
 
 def apply_east_shadows_filter(image: np.ndarray) -> np.ndarray:
@@ -35,9 +35,7 @@ def apply_east_shadows_filter(image: np.ndarray) -> np.ndarray:
         2D float32 array, same shape as input.
     """
     if image.ndim != 2:
-        raise ValueError(
-            f"apply_east_shadows_filter expects a 2D array, got shape {image.shape}"
-        )
+        raise ValueError(f"apply_east_shadows_filter expects a 2D array, got shape {image.shape}")
     img_float = image.astype(np.float32, copy=False)
     logger.debug("Applying east-shadows correlation to image of shape %s", image.shape)
     return ndi.correlate(img_float, EAST_SHADOWS_KERNEL, mode="reflect")
@@ -54,9 +52,7 @@ def _validate_rgb(rgb: Sequence[int]) -> RGBTuple:
     return r, g, b
 
 
-def create_custom_colormap(
-    start_color: RGBTuple, end_color: RGBTuple
-) -> LinearSegmentedColormap:
+def create_custom_colormap(start_color: RGBTuple, end_color: RGBTuple) -> LinearSegmentedColormap:
     """
     Create a 2-stop LinearSegmentedColormap from RGB endpoints.
 

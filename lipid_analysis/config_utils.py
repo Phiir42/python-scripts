@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib.util
 import logging
 import os
-from typing import Any, Dict, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .constants import LOG_LEVEL
 from .path_utils import resolve_all_paths
@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 logger.setLevel(LOG_LEVEL)
 
 
-def load_config(py_file_path: str) -> Dict[str, Any]:
+def load_config(py_file_path: str) -> dict[str, Any]:
     """
     Load a Python-based config module and return its `config` dict with resolved paths.
 
@@ -58,18 +58,14 @@ def load_config(py_file_path: str) -> Dict[str, Any]:
     try:
         spec.loader.exec_module(mod)  # type: ignore[union-attr]
     except Exception as exc:  # noqa: BLE001
-        raise ImportError(
-            f"Failed to import config module '{py_file_path}': {exc}"
-        ) from exc
+        raise ImportError(f"Failed to import config module '{py_file_path}': {exc}") from exc
 
     if not hasattr(mod, "config"):
         raise AttributeError(f"'config' not found in module: {py_file_path}")
 
-    cfg = getattr(mod, "config")
+    cfg = mod.config
     if not isinstance(cfg, dict):
-        raise TypeError(
-            f"'config' must be a dict, got {type(cfg).__name__} in {py_file_path}"
-        )
+        raise TypeError(f"'config' must be a dict, got {type(cfg).__name__} in {py_file_path}")
 
     # Allow a temporary root override via env (used if CLI doesn't pass one)
     root_override = os.environ.get("LIPID_ROOT", None)
@@ -83,7 +79,7 @@ def load_config(py_file_path: str) -> Dict[str, Any]:
     return cfg
 
 
-def resolve_marker_name(name: str, config: Dict[str, Any]) -> str:
+def resolve_marker_name(name: str, config: dict[str, Any]) -> str:
     """
     Map a logical marker name (e.g., 'TUJ') to an actual key in `channel_map`
     (e.g., 'TUJ_Ck'). Resolution priority:
@@ -113,14 +109,14 @@ def resolve_marker_name(name: str, config: Dict[str, Any]) -> str:
         If no suitable mapping is found.
     """
     key = (name or "").strip()
-    cm: Dict[str, Any] = config["channel_map"]  # type: ignore[assignment]
+    cm: dict[str, Any] = config["channel_map"]  # type: ignore[assignment]
 
     # 1) Direct exact hit with a usable (non-None) channel index
     if key in cm and cm[key] is not None:
         return key
 
     # 2) Explicit alias mapping
-    alias_map: Dict[str, str] = config.get("marker_aliases", {})  # type: ignore[assignment]
+    alias_map: dict[str, str] = config.get("marker_aliases", {})  # type: ignore[assignment]
     alias = alias_map.get(key)
     if alias and alias in cm and cm[alias] is not None:
         return alias

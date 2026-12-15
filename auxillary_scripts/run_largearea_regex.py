@@ -1,7 +1,8 @@
 # run_largearea_regex.py
 import os
 import re
-import subprocess, sys
+import subprocess
+import sys
 
 # Ensure subprocesses can import largearea_layers and lipid_analysis
 THIS_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -13,6 +14,7 @@ try:
     if SCRIPTS_ROOT not in sys.path:
         sys.path.insert(0, SCRIPTS_ROOT)
     import largearea_layers as _lal
+
     LAL_SCRIPT = os.path.abspath(_lal.__file__)
 except Exception:
     LAL_SCRIPT = os.path.join(SCRIPTS_ROOT, "largearea_layers.py")
@@ -22,7 +24,7 @@ DATA_ROOT = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025"
 CONFIG_DIR = r"D:\OneDrive - Stanford\Research Documents\Python Scripts\config_files"
 
 # 1) Which dataset folders to process (recursive match)
-FOLDER_PATTERN = re.compile(r"^AD[34][d-f]$", re.IGNORECASE)   # AD3d–f, AD4d–f
+FOLDER_PATTERN = re.compile(r"^AD[34][d-f]$", re.IGNORECASE)  # AD3d–f, AD4d–f
 
 # 2) How to map folder name -> config file
 # Option A (default): "config_<folder>.py"  e.g., AD3e -> config_AD3e.py
@@ -32,8 +34,8 @@ CONFIG_TEMPLATE = "config_{name}.py"
 # First matching rule wins; leave empty {} if you only want the template behavior.
 CONFIG_RULES = {
     # Example overrides:
-     # r"^AD3[de]$": "config_AD3d.py",
-     # r"^AD4[f]$" : "config_AD4d.py",
+    # r"^AD3[de]$": "config_AD3d.py",
+    # r"^AD4[f]$" : "config_AD4d.py",
 }
 # ---------------------------------------------------------------------------
 
@@ -68,7 +70,7 @@ def run_on_regex_sets(data_root: str) -> None:
     hardfails = []
     processed = []
 
-    for dirpath, dirnames, _ in os.walk(data_root):
+    for dirpath, _dirnames, _ in os.walk(data_root):
         base = os.path.basename(dirpath)
         if not FOLDER_PATTERN.fullmatch(base):
             continue
@@ -83,14 +85,14 @@ def run_on_regex_sets(data_root: str) -> None:
 
         # Run the script by absolute path (robust even under Spyder/Anaconda)
         cmd = [sys.executable, LAL_SCRIPT, cfg, dirpath]
-        
+
         lal_dir = os.path.dirname(LAL_SCRIPT)
         result = subprocess.run(
             cmd,
             check=False,
             capture_output=True,
             text=True,
-            cwd=lal_dir  # execute from the folder that actually contains largearea_layers.py
+            cwd=lal_dir,  # execute from the folder that actually contains largearea_layers.py
         )
 
         # Echo the child stdout/stderr (so you keep the detailed per-ND2 logs)
@@ -105,14 +107,18 @@ def run_on_regex_sets(data_root: str) -> None:
         status_txt = os.path.join(dirpath, "LargeArea", "_STATUS.txt")
         if os.path.isfile(status_txt):
             try:
-                with open(status_txt, "r", encoding="utf-8") as fh:
+                with open(status_txt, encoding="utf-8") as fh:
                     txt = fh.read()
                 # Parse counts from the status file
                 # Expected line: "Succeeded: X | Failed: Y | Total: Z"
                 import re as _re
-                m = _re.search(r"Succeeded:\s*(\d+)\s*\|\s*Failed:\s*(\d+)\s*\|\s*Total:\s*(\d+)", txt)
+
+                m = _re.search(
+                    r"Succeeded:\s*(\d+)\s*\|\s*Failed:\s*(\d+)\s*\|\s*Total:\s*(\d+)", txt
+                )
                 if m:
-                    ok = int(m.group(1)); fail = int(m.group(2))
+                    ok = int(m.group(1))
+                    fail = int(m.group(2))
                     if ok > 0 and fail == 0:
                         print(f"✓ Done: {base}")
                         processed.append((base, "ok"))
@@ -160,7 +166,7 @@ def run_on_regex_sets(data_root: str) -> None:
     # Final summary
     print("\n=== Summary ===")
     for base, status in processed:
-        tag = {"ok":"✓","partial":"❗","fail":"❌"}[status]
+        tag = {"ok": "✓", "partial": "❗", "fail": "❌"}[status]
         print(f"{tag} {base}: {status}")
     if partials:
         print(f"\nFolders with partial failures: {', '.join(partials)}")

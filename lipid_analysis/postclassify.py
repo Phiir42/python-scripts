@@ -15,7 +15,6 @@ from __future__ import annotations
 import glob
 import logging
 import os
-from typing import List, Optional
 
 import pandas as pd
 
@@ -29,7 +28,7 @@ logger.setLevel(LOG_LEVEL)
 
 def classify_hyperspectral_dir(
     directory: str,
-    rules_json: Optional[str] = None,
+    rules_json: str | None = None,
     write_back: bool = True,
     consolidate: bool = True,
 ) -> str:
@@ -64,7 +63,7 @@ def classify_hyperspectral_dir(
     files = sorted(glob.glob(pattern))
     rules = load_rules(rules_json)
 
-    consolidated_rows: List[pd.DataFrame] = []
+    consolidated_rows: list[pd.DataFrame] = []
 
     for workbook_path in files:
         try:
@@ -92,9 +91,7 @@ def classify_hyperspectral_dir(
         try:
             classified.to_csv(csv_out, index=False)
         except Exception as exc:
-            logger.warning(
-                "[postclassify] Failed writing per-file CSV %s (%s)", csv_out, exc
-            )
+            logger.warning("[postclassify] Failed writing per-file CSV %s (%s)", csv_out, exc)
 
         # Optional write-back to the workbook (new/replace 'Classification' sheet)
         if write_back:
@@ -116,12 +113,8 @@ def classify_hyperspectral_dir(
                         ws = wb["Classification"]
                         wb.remove(ws)
                         wb.save(workbook_path)
-                    with pd.ExcelWriter(
-                        workbook_path, mode="a", engine="openpyxl"
-                    ) as writer:
-                        classified.to_excel(
-                            writer, sheet_name="Classification", index=False
-                        )
+                    with pd.ExcelWriter(workbook_path, mode="a", engine="openpyxl") as writer:
+                        classified.to_excel(writer, sheet_name="Classification", index=False)
                 except Exception as exc:
                     logger.warning(
                         "[postclassify] Failed to write 'Classification' sheet to %s (%s)",
@@ -145,9 +138,7 @@ def classify_hyperspectral_dir(
     if consolidate and consolidated_rows:
         try:
             big = pd.concat(consolidated_rows, axis=0, ignore_index=True)
-            consolidated_path = os.path.join(
-                directory, "Hyperspectral_Classification_Summary.csv"
-            )
+            consolidated_path = os.path.join(directory, "Hyperspectral_Classification_Summary.csv")
             big.to_csv(consolidated_path, index=False)
             logger.info(
                 "[postclassify] Wrote consolidated summary: %s (%d rows)",
@@ -155,9 +146,7 @@ def classify_hyperspectral_dir(
                 len(big),
             )
         except Exception as exc:
-            logger.warning(
-                "[postclassify] Failed to write consolidated summary (%s)", exc
-            )
+            logger.warning("[postclassify] Failed to write consolidated summary (%s)", exc)
     else:
         logger.info("[postclassify] No hyperspectral results found to classify.")
 

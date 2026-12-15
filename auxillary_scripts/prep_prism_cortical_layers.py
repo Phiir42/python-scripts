@@ -10,15 +10,12 @@ from __future__ import annotations
 from collections import defaultdict
 from pathlib import Path
 from statistics import mean
-from typing import DefaultDict
 
 import openpyxl as oxl
 from openpyxl.styles import Alignment, Font
 
 # ── USER SETTINGS ──────────────────────────────────────────────────────────────
-INPUT_FILE: str = (
-    r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\AD_Lipid_Statistics_CorticalLayers.xlsx"
-)
+INPUT_FILE: str = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\AD_Lipid_Statistics_CorticalLayers.xlsx"
 OUTPUT_FILE: str | None = None  # None ➜ “…_prism.xlsx” alongside the input file
 # ───────────────────────────────────────────────────────────────────────────────
 
@@ -36,12 +33,7 @@ LAYERS: list[str] = [
     "White Matter",
 ]
 
-METRICS: list[str] = [
-    "Lipids",
-    "Lipofuscin",
-    "Lipidated Lipofuscin",
-    "Myelination"
-]
+METRICS: list[str] = ["Lipids", "Lipofuscin", "Lipidated Lipofuscin", "Myelination"]
 
 HEADER_ROWS = 2  # rows 1–2 = column headers
 START_ROW = HEADER_ROWS + 1  # first numeric row (1-based index)
@@ -50,7 +42,7 @@ START_ROW = HEADER_ROWS + 1  # first numeric row (1-based index)
 # data[metric][layer][cell_type][condition] -> list[float|None]
 DataDict = dict[
     str,
-    dict[str, DefaultDict[str, DefaultDict[str, list[float | None]]]],
+    dict[str, defaultdict[str, defaultdict[str, list[float | None]]]],
 ]
 
 # donor_blocks[cell_type][condition] -> list[str]
@@ -63,17 +55,12 @@ CombinedData = dict[str, dict[str, dict[str, dict[str, float | None]]]]
 #  STEP 1  ─ Collect per-replicate means from every worksheet
 # ──────────────────────────────────────────────────────────────────────────────
 data: DataDict = {
-    m: {layer: defaultdict(lambda: defaultdict(list)) for layer in LAYERS}
-    for m in METRICS
+    m: {layer: defaultdict(lambda: defaultdict(list)) for layer in LAYERS} for m in METRICS
 }
 
-rep_counts: dict[str, dict[str, int]] = {
-    ct: {cond: 0 for cond in CONDITIONS} for ct in CELL_TYPES
-}
+rep_counts: dict[str, dict[str, int]] = {ct: dict.fromkeys(CONDITIONS, 0) for ct in CELL_TYPES}
 
-donor_blocks: DonorBlocks = {
-    ct: {cond: [] for cond in CONDITIONS} for ct in CELL_TYPES
-}
+donor_blocks: DonorBlocks = {ct: {cond: [] for cond in CONDITIONS} for ct in CELL_TYPES}
 
 wb_in = oxl.load_workbook(INPUT_FILE, data_only=True)
 
@@ -104,7 +91,7 @@ for cell_type in CELL_TYPES:
                 for rng in ws.merged_cells.ranges
                 if (
                     rng.min_col == rng.max_col == 1  # only column A
-                    and rng.min_row >= START_ROW     # skip header merge
+                    and rng.min_row >= START_ROW  # skip header merge
                 )
             ],
             key=lambda r: r.min_row,
@@ -126,9 +113,11 @@ for cell_type in CELL_TYPES:
                 for metric in METRICS:
                     col = col_map.get((layer, metric))
                     if col is None:
-                        print(f"[WARN] Missing header pair ({layer}, {metric}) in sheet {sheet_name}")
+                        print(
+                            f"[WARN] Missing header pair ({layer}, {metric}) in sheet {sheet_name}"
+                        )
                         continue
-                    
+
                     vals = [
                         ws.cell(r, col).value
                         for r in rows
@@ -167,14 +156,10 @@ for cell_type in CELL_TYPES:
 
 for r, c1, c2 in cell_merges:
     if c2 > c1:
-        ws_out.merge_cells(
-            start_row=r, end_row=r, start_column=c1, end_column=c2
-        )
+        ws_out.merge_cells(start_row=r, end_row=r, start_column=c1, end_column=c2)
 for r, c1, c2 in cond_merges:
     if c2 > c1:
-        ws_out.merge_cells(
-            start_row=r, end_row=r, start_column=c1, end_column=c2
-        )
+        ws_out.merge_cells(start_row=r, end_row=r, start_column=c1, end_column=c2)
 
 # data rows
 row_ptr = 4
@@ -230,8 +215,7 @@ for cond in CONDITIONS:
 
 # 3b) Compute one combined value per donor ↔ layer ↔ metric
 combined_data: CombinedData = {
-    m: {layer: {cond: {} for cond in CONDITIONS} for layer in LAYERS}
-    for m in ["Myelination"]
+    m: {layer: {cond: {} for cond in CONDITIONS} for layer in LAYERS} for m in ["Myelination"]
 }
 
 for metric in ["Myelination"]:
@@ -263,12 +247,8 @@ ws_donor.cell(row=1, column=1, value="Metric")
 ws_donor.cell(row=1, column=2, value="Layer")
 ws_donor.merge_cells(start_row=1, start_column=1, end_row=2, end_column=1)
 ws_donor.merge_cells(start_row=1, start_column=2, end_row=2, end_column=2)
-ws_donor.cell(row=1, column=1).alignment = Alignment(
-    horizontal="center", vertical="center"
-)
-ws_donor.cell(row=1, column=2).alignment = Alignment(
-    horizontal="center", vertical="center"
-)
+ws_donor.cell(row=1, column=1).alignment = Alignment(horizontal="center", vertical="center")
+ws_donor.cell(row=1, column=2).alignment = Alignment(horizontal="center", vertical="center")
 ws_donor.cell(row=1, column=1).font = Font(bold=True)
 ws_donor.cell(row=1, column=2).font = Font(bold=True)
 
@@ -284,9 +264,7 @@ for cond in CONDITIONS:
         end_row=1,
         end_column=start + n_donors - 1,
     )
-    ws_donor.cell(row=1, column=start, value=cond).alignment = Alignment(
-        horizontal="center"
-    )
+    ws_donor.cell(row=1, column=start, value=cond).alignment = Alignment(horizontal="center")
     ws_donor.cell(row=1, column=start).font = Font(bold=True)
     for r in range(1, n_donors + 1):
         ws_donor.cell(row=2, column=cur_col, value=f"R{r}").alignment = Alignment(
@@ -336,15 +314,19 @@ ws_all = wb_out.create_sheet(SHEET_ALL)
 # 4b) Re-open the INPUT workbook to read RAW cells from the 9 input sheets
 wb_raw = oxl.load_workbook(INPUT_FILE, data_only=True)
 
+
 def sheet_name_for(cond: str, ct: str) -> str:
     # Matches your worksheet naming convention
     return f"{cond} {ct}"
 
+
 def is_number(x) -> bool:
     return isinstance(x, (int, float)) and x is not None
 
+
 def norm(x) -> str:
     return str(x).strip() if x is not None else ""
+
 
 # Helper: given a worksheet and a column index, walk LEFT on row 1 until a non-empty cell is found
 def nearest_left_header_on_row1(ws, col_idx: int) -> str | None:
@@ -355,6 +337,7 @@ def nearest_left_header_on_row1(ws, col_idx: int) -> str | None:
             return norm(v)
         c -= 1
     return None
+
 
 # Helper: build {layer -> column_index} for the (Layer, Myelination) subcolumns.
 # We detect columns where row2 == "Myelination", then infer the layer by scanning row1 left to the nearest non-empty cell.
@@ -369,8 +352,11 @@ def myelination_columns_by_layer(ws) -> dict[str, int]:
                 mapping[layer_label] = col
     return mapping
 
+
 # Build pooled RAW lists: (condition, layer) -> list of float
-pooled_raw: dict[tuple[str, str], list[float]] = {(cond, layer): [] for cond in CONDITIONS for layer in LAYERS}
+pooled_raw: dict[tuple[str, str], list[float]] = {
+    (cond, layer): [] for cond in CONDITIONS for layer in LAYERS
+}
 
 # For sanity reporting: count RAW numeric cells consumed per (cond, ct)
 raw_counts_per_sheet: dict[tuple[str, str], int] = {}
@@ -425,7 +411,9 @@ for cond in CONDITIONS:
         cell.alignment = center_align
         col_idx += 1
     end_col = col_idx - 1
-    ws_all.merge_cells(start_row=header_row_1, end_row=header_row_1, start_column=start_col, end_column=end_col)
+    ws_all.merge_cells(
+        start_row=header_row_1, end_row=header_row_1, start_column=start_col, end_column=end_col
+    )
     top = ws_all.cell(row=header_row_1, column=start_col, value=cond)
     top.font = bold_font
     top.alignment = center_align
@@ -435,7 +423,7 @@ data_start_row = 3
 for cond_block_i, cond in enumerate(CONDITIONS):
     for layer_i, layer in enumerate(LAYERS):
         base = cond_block_i * len(LAYERS)  # 0, 7, 14
-        col = base + layer_i + 1           # 1..21
+        col = base + layer_i + 1  # 1..21
         series_vals = pooled_raw[(cond, layer)]
         for r, val in enumerate(series_vals, start=data_start_row):
             ws_all.cell(row=r, column=col, value=val)

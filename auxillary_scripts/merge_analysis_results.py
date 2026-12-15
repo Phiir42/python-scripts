@@ -17,10 +17,13 @@ Usage:
 
 import pathlib
 import re
+
 import pandas as pd
 
 # ── USER SETTINGS ─────────────────────────────────────────────────────────────
-PARENT_DIR = pathlib.Path(r"D:\OneDrive - Stanford\Research Documents\AD Project\2025")  # edit as needed
+PARENT_DIR = pathlib.Path(
+    r"D:\OneDrive - Stanford\Research Documents\AD Project\2025"
+)  # edit as needed
 OUTPUT_FILE = PARENT_DIR / "AD Lipid Statistics.xlsx"
 # ──────────────────────────────────────────────────────────────────────────────
 
@@ -39,11 +42,16 @@ _RE_CTRL = re.compile(r"(?<![A-Za-z0-9])Control(?![A-Za-z0-9])", re.IGNORECASE)
 _RE_AD33 = re.compile(r"(?<![A-Za-z0-9])AD33(?![A-Za-z0-9])", re.IGNORECASE)
 _RE_AD44 = re.compile(r"(?<![A-Za-z0-9])AD44(?![A-Za-z0-9])", re.IGNORECASE)
 
+
 def infer_condition(fname: str) -> str | None:
-    if _RE_AD33.search(fname): return "AD33"
-    if _RE_AD44.search(fname): return "AD44"
-    if _RE_CTRL.search(fname): return "Control"
+    if _RE_AD33.search(fname):
+        return "AD33"
+    if _RE_AD44.search(fname):
+        return "AD44"
+    if _RE_CTRL.search(fname):
+        return "Control"
     return None
+
 
 CELL_RULES: list[tuple[re.Pattern, str]] = [
     (re.compile(r"IBA1", re.IGNORECASE), "Microglia"),
@@ -51,6 +59,7 @@ CELL_RULES: list[tuple[re.Pattern, str]] = [
     (re.compile(r"(MAP2|MAP-?2|MAP2_Sigma)", re.IGNORECASE), "Neurons"),
     (re.compile(r"(TUJ|TUJ[_-]?Ck)", re.IGNORECASE), "Neurons"),
 ]
+
 
 def infer_cell_type(cell_marker: str) -> str | None:
     if not isinstance(cell_marker, str):
@@ -60,8 +69,11 @@ def infer_cell_type(cell_marker: str) -> str | None:
             return ctype
     return None
 
+
 # Prepare an accumulator for exactly 9 sheets (3 conditions × 3 cell types)
-SHEETS = [f"{cond} {ctype}" for cond in CONDITIONS for ctype in ["Microglia","Astrocytes","Neurons"]]
+SHEETS = [
+    f"{cond} {ctype}" for cond in CONDITIONS for ctype in ["Microglia", "Astrocytes", "Neurons"]
+]
 sheet_accumulator: dict[str, list[pd.Series]] = {name: [] for name in SHEETS}
 
 # Track the union of all columns we see across all Summary sheets

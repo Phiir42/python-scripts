@@ -1,14 +1,10 @@
 import os
+
 import pandas as pd
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 
-SUBCOLUMNS = [
-    "Lipids",
-    "Lipidated Lipofuscin",
-    "Lipofuscin",
-    "Myelination"
-]
+SUBCOLUMNS = ["Lipids", "Lipidated Lipofuscin", "Lipofuscin", "Myelination"]
 
 # Only these acquisition files are eligible for cortical-layer stratification.
 # All other files should NOT be layer-mapped and will be skipped.
@@ -16,35 +12,29 @@ LAYERED_FILES = {
     # Microglia / Astrocytes — S0536
     "Control-S0536-DAPI-IBA1-GFAP-100X-StacksMicroglia.nd2",
     "Control-S0536-DAPI-IBA1-GFAP-100X-StacksAstrocytes.nd2",
-
     # AD33 S2143
     "AD33-S2143-DAPI-IBA1-GFAP-100X-StacksMicroglia.nd2",
     "AD33-S2143-DAPI-IBA1-GFAP-100X-StacksAstrocytes.nd2",
-
     # AD44 S1342
     "AD44-S1342-DAPI-IBA1-GFAP-100X-StacksMicroglia.nd2",
     "AD44-S1342-DAPI-IBA1-GFAP-100X-StacksAstrocytes.nd2",
-
     # Control TUJ/LAMP2 S0536
     "Control-S0536-DAPI-TUJ-LAMP2-100X-StacksNeurons.nd2",
-
     # AD33 S2146
     "AD33-S2146-DAPI-IBA1-GFAP-100X-StacksMicroglia.nd2",
     "AD33-S2146-DAPI-IBA1-GFAP-100X-StacksAstrocytes.nd2",
-
     # AD44 S1563
     "AD44-S1563-DAPI-IBA1-GFAP-100X-StacksMicroglia.nd2",
     "AD44-S1563-DAPI-IBA1-GFAP-100X-StacksAstrocytes.nd2",
-
     # Control S2302
     "Control-S2302-DAPI-IBA1-GFAP-100X-StacksMicroglia.nd2",
     "Control-S2302-DAPI-IBA1-GFAP-100X-StacksAstrocytes.nd2",
-
     # TUJ/LAMP2 sets with normal mapping
     "AD33-S2146-DAPI-TUJ-LAMP2-100X-StacksNeurons.nd2",
     "AD44-S1563-DAPI-TUJ-LAMP2-100X-StacksNeurons.nd2",
     "Control-S2302-DAPI-TUJ-LAMP2-100X-StacksNeurons.nd2",
 }
+
 
 def determine_layer(file_name, z_stack):
     """
@@ -99,11 +89,19 @@ def create_formatted_worksheet(wb, sheet_name):
     # Column A: file_name header merged over two rows
     ws.cell(row=1, column=1, value="file_name")
     ws.merge_cells(start_row=1, start_column=1, end_row=2, end_column=1)
-    ws.cell(row=1, column=1).alignment = Alignment(horizontal='center', vertical='center')
+    ws.cell(row=1, column=1).alignment = Alignment(horizontal="center", vertical="center")
     ws.cell(row=1, column=1).font = Font(bold=True)
 
     # Layer headers and subcolumns
-    layer_names = ["Layer I", "Layer II", "Layer III", "Layer IV", "Layer V", "Layer VI", "White Matter"]
+    layer_names = [
+        "Layer I",
+        "Layer II",
+        "Layer III",
+        "Layer IV",
+        "Layer V",
+        "Layer VI",
+        "White Matter",
+    ]
     subcolumns = SUBCOLUMNS
     n_sub = len(subcolumns)
 
@@ -112,30 +110,30 @@ def create_formatted_worksheet(wb, sheet_name):
     for layer_name in layer_names:
         # Merge row 1 across n_sub columns for this layer
         ws.merge_cells(
-            start_row=1,
-            start_column=start_col,
-            end_row=1,
-            end_column=start_col + n_sub - 1
+            start_row=1, start_column=start_col, end_row=1, end_column=start_col + n_sub - 1
         )
         # Write the layer title
         cell = ws.cell(row=1, column=start_col, value=layer_name)
         cell.font = Font(bold=True)
-        cell.alignment = Alignment(horizontal='center', vertical='center')
+        cell.alignment = Alignment(horizontal="center", vertical="center")
 
         # Write each subcolumn in row 2
         for j, subcol_name in enumerate(subcolumns):
             c = start_col + j
             cell = ws.cell(row=2, column=c, value=subcol_name)
             cell.font = Font(bold=True)
-            cell.alignment = Alignment(horizontal='center', vertical='center')
+            cell.alignment = Alignment(horizontal="center", vertical="center")
 
         # Advance by n_sub columns for the next layer
         start_col += n_sub
 
     return ws
 
+
 def main():
-    input_filename = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\AD Lipid Statistics.xlsx"
+    input_filename = (
+        r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\AD Lipid Statistics.xlsx"
+    )
     output_filename = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\AD_Lipid_Statistics_CorticalLayers.xlsx"
 
     xl = pd.ExcelFile(input_filename)
@@ -150,12 +148,12 @@ def main():
 
         # Check columns
         required_cols = [
-            'file_name',
-            'z_stack',
-            'pure_lipid_percentage',
-            'lipid_lipofuscin_percentage',
-            'lipofuscin_percentage',
-            'myelination_percentage'
+            "file_name",
+            "z_stack",
+            "pure_lipid_percentage",
+            "lipid_lipofuscin_percentage",
+            "lipofuscin_percentage",
+            "myelination_percentage",
         ]
         if not all(col in df.columns for col in required_cols):
             print(f"Skipping '{sheet_name}' - missing required columns.")
@@ -167,22 +165,22 @@ def main():
         # Group the data by file_name -> layer -> list of (lipids, lipid_lipo, lipo)
         grouped_data = {}
         for i, row_data in df.iterrows():
-            fn_raw = row_data['file_name']
-            fn = str(fn_raw).strip()                   # ← normalize once, up front
-            zs = row_data['z_stack']
-            pl = row_data['pure_lipid_percentage']
-            llf = row_data['lipid_lipofuscin_percentage']
-            lpf = row_data['lipofuscin_percentage']
-            mb  = row_data['myelination_percentage']
-            
-            layer = determine_layer(fn, zs)            # ← use normalized fn
+            fn_raw = row_data["file_name"]
+            fn = str(fn_raw).strip()  # ← normalize once, up front
+            zs = row_data["z_stack"]
+            pl = row_data["pure_lipid_percentage"]
+            llf = row_data["lipid_lipofuscin_percentage"]
+            lpf = row_data["lipofuscin_percentage"]
+            mb = row_data["myelination_percentage"]
+
+            layer = determine_layer(fn, zs)  # ← use normalized fn
             if layer is None:
                 print(f"[WARN] Skipping row (no layer): file='{fn}', z_stack={zs}")
                 continue
-            
+
             # Store in grouped_data
             if fn not in grouped_data:
-                grouped_data[fn] = {i: [] for i in range(1,8)}
+                grouped_data[fn] = {i: [] for i in range(1, 8)}
             grouped_data[fn][layer].append((int(zs) if pd.notna(zs) else None, pl, llf, lpf, mb))
 
         # Now we’ll write the data. Start from row=3 (below the headers).
@@ -194,7 +192,7 @@ def main():
             # layer 1 => columns 2,3,4
             # layer 2 => columns 5,6,7
             # ...
-            start_col = 2 + (layer - 1)*len(SUBCOLUMNS)
+            start_col = 2 + (layer - 1) * len(SUBCOLUMNS)
             return tuple(start_col + i for i in range(len(SUBCOLUMNS)))
 
         # Write each file_name in a block
@@ -216,22 +214,18 @@ def main():
             # We will fill rows current_row..(current_row+max_points-1)
             # and place data in the correct columns for each layer
             block_start = current_row
-            block_end   = current_row + max_points - 1
+            block_end = current_row + max_points - 1
 
             # (Optional) Put the file_name in col=1, merged from block_start..block_end
             ws.cell(row=block_start, column=1, value=file_name)
             if max_points > 1:
                 # vertically merge that cell down
                 ws.merge_cells(
-                    start_row=block_start,
-                    start_column=1,
-                    end_row=block_end,
-                    end_column=1
+                    start_row=block_start, start_column=1, end_row=block_end, end_column=1
                 )
             # style it
             ws.cell(row=block_start, column=1).alignment = Alignment(
-                horizontal='center',
-                vertical='center'
+                horizontal="center", vertical="center"
             )
             ws.cell(row=block_start, column=1).font = Font(bold=False)
 
@@ -256,6 +250,7 @@ def main():
     # Finally, save the new workbook
     wb.save(output_filename)
     print(f"Saved '{output_filename}' with your desired layout.")
+
 
 if __name__ == "__main__":
     main()

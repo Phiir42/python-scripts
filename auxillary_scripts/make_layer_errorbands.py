@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import os
-from typing import Dict, List, Tuple
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -29,13 +28,18 @@ from scipy.interpolate import make_interp_spline
 # Configuration
 # ---------------------------------------------------------------------
 
-LAYERS_ORDER: List[str] = [
-    "Layer I", "Layer II", "Layer III", "Layer IV",
-    "Layer V", "Layer VI", "White Matter",
+LAYERS_ORDER: list[str] = [
+    "Layer I",
+    "Layer II",
+    "Layer III",
+    "Layer IV",
+    "Layer V",
+    "Layer VI",
+    "White Matter",
 ]
 
-OBJECTS: List[str] = ["Lipids", "Lipidated Lipofuscin", "Lipofuscin"]
-CELL_TYPES: List[str] = ["Astrocytes", "Microglia", "Neurons"]
+OBJECTS: list[str] = ["Lipids", "Lipidated Lipofuscin", "Lipofuscin"]
+CELL_TYPES: list[str] = ["Astrocytes", "Microglia", "Neurons"]
 CONDITIONS = ["Control", "AD33", "AD44"]
 
 LEGEND_LABELS = {
@@ -44,32 +48,32 @@ LEGEND_LABELS = {
     "AD44": r"AD $ \it{APOE} \ \varepsilon4/\varepsilon4 $",
 }
 
-COLORS: Dict[str, str] = {
-    "Control": "#1f77b4",   # blue
-    "AD33": "#c000c0",      # magenta
-    "AD44": "#d62728",      # red
+COLORS: dict[str, str] = {
+    "Control": "#1f77b4",  # blue
+    "AD33": "#c000c0",  # magenta
+    "AD44": "#d62728",  # red
 }
 
-YLABELS: Dict[str, str] = {
+YLABELS: dict[str, str] = {
     "Lipids": "% lipid volume/cell",
     "Lipidated Lipofuscin": "% lipidated lipofuscin \nvolume/cell",
     "Lipofuscin": "% lipofuscin volume/cell",
 }
 
 # Per-category axis ranges and tick steps (adjust as needed)
-YLIMS: Dict[str, Tuple[float, float]] = {
+YLIMS: dict[str, tuple[float, float]] = {
     "Lipids": (0.0, 1.0),
     "Lipidated Lipofuscin": (0.0, 2.0),
     "Lipofuscin": (0.0, 10.0),
 }
-YTICK_STEP: Dict[str, float] = {
+YTICK_STEP: dict[str, float] = {
     "Lipids": 0.2,
     "Lipidated Lipofuscin": 0.4,
     "Lipofuscin": 2.0,
 }
 
 # Aesthetics
-FIGSIZE: Tuple[float, float] = (5.0, 5.0)  # inches
+FIGSIZE: tuple[float, float] = (5.0, 5.0)  # inches
 DPI: int = 600
 SPINE_W: float = 2.4
 TICK_W: float = 2.4
@@ -84,21 +88,20 @@ DEFAULT_XLSX: str = (
     r"D:/OneDrive - Stanford/Research Documents/AD Project/2025/"
     r"AD_Lipid_Statistics_CorticalLayers_prism.xlsx"
 )
-DEFAULT_OUTDIR: str = (
-    r"D:/OneDrive - Stanford/Research Documents/AD Project/2025/plots_bands"
-)
+DEFAULT_OUTDIR: str = r"D:/OneDrive - Stanford/Research Documents/AD Project/2025/plots_bands"
 
 
 # ---------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------
 
+
 def _smooth_xy(
     x: np.ndarray,
     y: np.ndarray,
     samples: int = 200,
     k: int = 3,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Return a smoothed (x, y) using a B-spline; falls back to np.interp."""
     mask = np.isfinite(x) & np.isfinite(y)
     xv, yv = x[mask], y[mask]
@@ -131,7 +134,7 @@ def tidy_sheet(xlsx_path: str, sheet_name: str) -> pd.DataFrame:
         data.insert(0, "file", np.arange(len(data), dtype=int))
 
     # Map (layer, object) -> actual column name
-    col_map: Dict[Tuple[str, str], str] = {}
+    col_map: dict[tuple[str, str], str] = {}
     current_layer = None
     for col in df.columns:
         if col in LAYERS_ORDER:
@@ -180,6 +183,7 @@ def load_all(xlsx_path: str) -> pd.DataFrame:
 # Plotting
 # ---------------------------------------------------------------------
 
+
 def plot_error_bands(
     df: pd.DataFrame,
     cell_type: str,
@@ -202,15 +206,9 @@ def plot_error_bands(
         if sub.empty:
             continue
 
-        grp = (
-            sub.groupby("layer")["value"]
-            .agg(["mean", "count", "std"])
-            .reindex(LAYERS_ORDER)
-        )
+        grp = sub.groupby("layer")["value"].agg(["mean", "count", "std"]).reindex(LAYERS_ORDER)
         mean = grp["mean"].to_numpy(dtype=float)
-        sem = (grp["std"] / np.sqrt(grp["count"].replace(0, np.nan))).to_numpy(
-            dtype=float
-        )
+        sem = (grp["std"] / np.sqrt(grp["count"].replace(0, np.nan))).to_numpy(dtype=float)
         lo, hi = mean - sem, mean + sem
         color = COLORS.get(cond, "black")
 
@@ -222,7 +220,15 @@ def plot_error_bands(
             ax.fill_between(xs, lo_s, hi_s, color=color, alpha=0.15, linewidth=0)
             ax.plot(x, mean, "o", color=color, ms=4, alpha=0.95)
         else:
-            ax.plot(x, mean, color=color, linewidth=2.2, marker="o", ms=4, label=LEGEND_LABELS.get(cond, cond))
+            ax.plot(
+                x,
+                mean,
+                color=color,
+                linewidth=2.2,
+                marker="o",
+                ms=4,
+                label=LEGEND_LABELS.get(cond, cond),
+            )
             ax.fill_between(x, lo, hi, color=color, alpha=0.15, linewidth=0)
 
     # X axis
@@ -231,7 +237,7 @@ def plot_error_bands(
     # Show short labels while keeping parsing tied to LAYERS_ORDER
     display_labels = ["I", "II", "III", "IV", "V", "VI", "WM"]
     ax.set_xticklabels(display_labels, ha="right", fontweight="bold", fontsize=14)
-    
+
     # Add an x-axis title at 18 pt (optional text you prefer)
     ax.set_xlabel("Cortical Layer", fontweight="bold", fontsize=18)
 
@@ -248,13 +254,17 @@ def plot_error_bands(
     ax.spines["left"].set_linewidth(SPINE_W)
     ax.spines["bottom"].set_linewidth(SPINE_W)
 
+    ax.tick_params(axis="both", which="both", bottom=True, top=False, left=True, right=False)
     ax.tick_params(
-        axis="both", which="both", bottom=True, top=False, left=True, right=False
-    )
-    ax.tick_params(
-        axis="both", which="major", direction="out",
-        length=10, width=TICK_W, color="black", pad=8,
-        labelsize=14, labelcolor="black",
+        axis="both",
+        which="major",
+        direction="out",
+        length=10,
+        width=TICK_W,
+        color="black",
+        pad=8,
+        labelsize=14,
+        labelcolor="black",
     )
     for label in ax.get_yticklabels():
         label.set_fontweight("bold")
@@ -277,6 +287,7 @@ def plot_error_bands(
 # ---------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Make layer error-band plots.")
