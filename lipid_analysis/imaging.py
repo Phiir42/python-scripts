@@ -92,7 +92,7 @@ def blend_fluorescence_cars(
 
 
 def _rgb01(
-    rgb: Sequence[float] | NDArray[np.floating] | Sequence[int] | NDArray[np.integer]
+    rgb: Sequence[float] | NDArray[np.floating] | Sequence[int] | NDArray[np.integer],
 ) -> np.ndarray:
     """
     Convert an RGB triple to float32 in [0, 1] with validation and clamping.

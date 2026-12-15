@@ -263,9 +263,7 @@ def _make_default_params_from_config(config: Dict[str, Any]) -> Parameters:
     """Create lmfit Parameters with seeds/bounds driven by `config['peak_fit']`."""
     pf: Dict[str, Any] = config.get("peak_fit", {})
 
-    centers_seed = pf.get(
-        "centers_seed", [2859.9, 2884.7, 2936.0, 3020.0, 2812.0, 2908.6, 2967.7]
-    )
+    centers_seed = pf.get("centers_seed", [2859.9, 2884.7, 2936.0, 3020.0, 2812.0, 2908.6, 2967.7])
     centers_low = pf.get("centers_low", [2845, 2875, 2925, 3012, 2805, 2900, 2950])
     centers_high = pf.get("centers_high", [2865, 2895, 2943, 3026, 2825, 2920, 3000])
 
@@ -281,15 +279,15 @@ def _make_default_params_from_config(config: Dict[str, Any]) -> Parameters:
     p = Parameters()
     for i in range(7):
         p.add(
-            f"x{i+1}",
+            f"x{i + 1}",
             value=centers_seed[i],
             min=centers_low[i],
             max=centers_high[i],
             vary=True,
         )
-        p.add(f"A{i+1}", value=amps_seed[i], min=amp_min, max=amp_max, vary=True)
+        p.add(f"A{i + 1}", value=amps_seed[i], min=amp_min, max=amp_max, vary=True)
         p.add(
-            f"w{i+1}",
+            f"w{i + 1}",
             value=widths_seed[i],
             min=widths_low[i],
             max=widths_high[i],
@@ -437,6 +435,7 @@ def _supporting_line_under_curve(
     if smooth_sigma > 0:
         try:
             from skimage.filters import gaussian  # optional
+
             y_check = gaussian(y_f, sigma=smooth_sigma, preserve_range=True)
         except Exception:
             y_check = y_f
@@ -668,9 +667,8 @@ def fit_cars_peaks(
         msg = str(getattr(res, "message", "")).lower()
         redchi_val = float(getattr(res, "redchi", float("nan")))
         raw_success = bool(getattr(res, "success", False))
-        heuristic_ok = (
-            (math.isfinite(redchi_val) and redchi_val < 2e-2)
-            or ("gtol" in msg or "xtol" in msg or "ftol" in msg)
+        heuristic_ok = (math.isfinite(redchi_val) and redchi_val < 2e-2) or (
+            "gtol" in msg or "xtol" in msg or "ftol" in msg
         )
 
         out.update(
@@ -777,13 +775,7 @@ def _plot_peak_fit_debug(
 
     # Individual peak components
     colors = plt.cm.tab10.colors
-    ks = sorted(
-        {
-            int(k[1:])
-            for k in fit_result.keys()
-            if k.startswith("x") and k[1:].isdigit()
-        }
-    )
+    ks = sorted({int(k[1:]) for k in fit_result.keys() if k.startswith("x") and k[1:].isdigit()})
     for idx, k in enumerate(ks):
         Ak = float(fit_result.get(f"A{k}", 0.0))
         x0 = float(fit_result.get(f"x{k}", 0.0))
@@ -820,7 +812,9 @@ def _plot_peak_fit_debug(
         if _DEBUG_CAPTURE["pdf"] is not None:
             _DEBUG_CAPTURE["pdf"].savefig(fig, bbox_inches="tight")
         if _DEBUG_CAPTURE["save_dir"] is not None:
-            stem = f"fit_{int(droplet_id):04d}" if str(droplet_id).isdigit() else f"fit_{droplet_id}"
+            stem = (
+                f"fit_{int(droplet_id):04d}" if str(droplet_id).isdigit() else f"fit_{droplet_id}"
+            )
             png_path = os.path.join(_DEBUG_CAPTURE["save_dir"], f"{stem}.png")
             fig.savefig(png_path, dpi=200, bbox_inches="tight")
             _DEBUG_CAPTURE["paths"].append(png_path)

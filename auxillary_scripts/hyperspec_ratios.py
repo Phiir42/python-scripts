@@ -26,9 +26,7 @@ from typing import Dict
 # Hardcoded paths for Spyder
 # ---------------------------------------------------------------------
 INDIR = Path(r"D:/OneDrive - Stanford/Research Documents/AD Project/2025")
-OUTDIR = Path(
-    r"D:/OneDrive - Stanford/Research Documents/AD Project/2025/hyperspec_ratios"
-)
+OUTDIR = Path(r"D:/OneDrive - Stanford/Research Documents/AD Project/2025/hyperspec_ratios")
 OUTDIR.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------------
@@ -36,9 +34,9 @@ OUTDIR.mkdir(parents=True, exist_ok=True)
 # ---------------------------------------------------------------------
 FILE_GLOB = "Hyperspectral_Results_*.xlsx"
 SHEET_NAME = "Raw Data"
-COL_WN_2850 = "Wavenumber 24"   # 2850 cm^-1
-COL_WN_2930 = "Wavenumber 13"   # 2930 cm^-1
-MIN_I2930 = 0.0                 # drop rows with I2930 <= this value
+COL_WN_2850 = "Wavenumber 24"  # 2850 cm^-1
+COL_WN_2930 = "Wavenumber 13"  # 2930 cm^-1
+MIN_I2930 = 0.0  # drop rows with I2930 <= this value
 
 CONDITIONS = ["Control", "AD33", "AD44"]
 CELL_TYPES = ["Microglia", "Astrocytes", "Neurons"]
@@ -56,8 +54,15 @@ CATEGORY_ALIASES = {
 }
 
 # Layer ordering & mapping
-LAYER_ORDER = ["Layer I", "Layer II", "Layer III",
-               "Layer IV", "Layer V", "Layer VI", "White Matter"]
+LAYER_ORDER = [
+    "Layer I",
+    "Layer II",
+    "Layer III",
+    "Layer IV",
+    "Layer V",
+    "Layer VI",
+    "White Matter",
+]
 LAYER_CODE_TO_NAME = {
     "L1": "Layer I",
     "L2": "Layer II",
@@ -74,10 +79,11 @@ LEGEND_LABELS = {
 }
 
 COLORS: Dict[str, str] = {
-    "Control": "#1f77b4",   # blue
-    "AD33": "#c000c0",      # magenta
-    "AD44": "#d62728",      # red
+    "Control": "#1f77b4",  # blue
+    "AD33": "#c000c0",  # magenta
+    "AD44": "#d62728",  # red
 }
+
 
 # ---------------------------------------------------------------------
 # Helpers
@@ -190,11 +196,7 @@ def summarize_groups(droplets: pd.DataFrame) -> pd.DataFrame:
         sem = std / math.sqrt(n) if n > 1 else np.nan
         return pd.Series({"n": n, "mean": mean, "median": median, "std": std, "sem": sem})
 
-    return (
-        droplets.groupby(gcols)["ratio_2850_2930"]
-        .apply(_agg)
-        .reset_index()
-    )
+    return droplets.groupby(gcols)["ratio_2850_2930"].apply(_agg).reset_index()
 
 
 def summarize_groups_by_layer(droplets: pd.DataFrame) -> pd.DataFrame:
@@ -213,15 +215,12 @@ def summarize_groups_by_layer(droplets: pd.DataFrame) -> pd.DataFrame:
         sem = std / math.sqrt(n) if n > 1 else np.nan
         return pd.Series({"n": n, "mean": mean, "median": median, "std": std, "sem": sem})
 
-    out = (
-        droplets.groupby(gcols)["ratio_2850_2930"]
-        .apply(_agg)
-        .reset_index()
-    )
+    out = droplets.groupby(gcols)["ratio_2850_2930"].apply(_agg).reset_index()
     # Order layers
     cat = pd.Categorical(out["layer"], categories=LAYER_ORDER, ordered=True)
-    out = out.assign(layer=cat).sort_values(["condition", "cell_type", "category",
-                                             "location", "layer"])
+    out = out.assign(layer=cat).sort_values(
+        ["condition", "cell_type", "category", "location", "layer"]
+    )
     return out
 
 
@@ -239,9 +238,7 @@ def make_intracellular_wide(droplets: pd.DataFrame, category_key: str) -> pd.Dat
     cat_mask = _is_category(droplets["category"], category_key)
     loc_mask = _norm_text(droplets["location"]).eq("intracellular")
 
-    df_sub = droplets.loc[
-        cat_mask & loc_mask, ["condition", "cell_type", "ratio_2850_2930"]
-    ]
+    df_sub = droplets.loc[cat_mask & loc_mask, ["condition", "cell_type", "ratio_2850_2930"]]
 
     columns = []
     series_list = []
@@ -277,8 +274,8 @@ def plot_intracellular_lipid_ratio_by_layer(
     tick_w: float = 2.0,
     y_label: str = "Acyl-chain ratio (2850/2930)",
     transparent: bool = True,
-    y_major_step: float | None = None,     # e.g., 0.1 for fixed spacing; None = auto
-    set_ymin_to_zero: bool = False         # usually False for ratios
+    y_major_step: float | None = None,  # e.g., 0.1 for fixed spacing; None = auto
+    set_ymin_to_zero: bool = False,  # usually False for ratios
 ) -> Path:
     """
     Plot mean±SEM shaded error bands of intracellular *lipid* acyl-chain ratio (2850/2930)
@@ -304,13 +301,13 @@ def plot_intracellular_lipid_ratio_by_layer(
     is_lipid = cat.isin({"lipid", "lipids"})
     is_intra = loc.eq("intracellular")
 
-    sub = droplets.loc[
-        (droplets["cell_type"] == cell_type) & is_lipid & is_intra
-    ].copy()
+    sub = droplets.loc[(droplets["cell_type"] == cell_type) & is_lipid & is_intra].copy()
 
     sub = sub.dropna(subset=["layer"])
     if sub.empty:
-        raise SystemExit(f"No intracellular lipid ratios found for {cell_type} with valid layer info.")
+        raise SystemExit(
+            f"No intracellular lipid ratios found for {cell_type} with valid layer info."
+        )
 
     # Order layers
     sub["layer"] = pd.Categorical(sub["layer"], categories=LAYER_ORDER, ordered=True)
@@ -327,6 +324,7 @@ def plot_intracellular_lipid_ratio_by_layer(
             y_new = np.interp(x_new, xv, yv)
             return x_new, y_new
         from scipy.interpolate import make_interp_spline
+
         x_new = np.linspace(xv.min(), xv.max(), samples)
         y_new = make_interp_spline(xv, yv, k=k)(x_new)
         return x_new, y_new
@@ -340,24 +338,30 @@ def plot_intracellular_lipid_ratio_by_layer(
             continue
 
         grp = (
-            d.groupby("layer")["ratio_2850_2930"]
-             .agg(["mean", "count", "std"])
-             .reindex(LAYER_ORDER)
+            d.groupby("layer")["ratio_2850_2930"].agg(["mean", "count", "std"]).reindex(LAYER_ORDER)
         )
         mean = grp["mean"].to_numpy(dtype=float)
-        sem  = (grp["std"] / np.sqrt(grp["count"].replace(0, np.nan))).to_numpy(dtype=float)
+        sem = (grp["std"] / np.sqrt(grp["count"].replace(0, np.nan))).to_numpy(dtype=float)
         lo, hi = mean - sem, mean + sem
 
         c = colors.get(cond, "black")
         if smooth_bands:
             xs, mean_s = _smooth_xy(x, mean)
-            _,  lo_s   = _smooth_xy(x, lo)
-            _,  hi_s   = _smooth_xy(x, hi)
+            _, lo_s = _smooth_xy(x, lo)
+            _, hi_s = _smooth_xy(x, hi)
             ax.plot(xs, mean_s, color=c, linewidth=2.2, label=legend_labels.get(cond, cond))
             ax.fill_between(xs, lo_s, hi_s, color=c, alpha=0.15, linewidth=0)
             ax.plot(x, mean, "o", color=c, ms=4, alpha=0.95)
         else:
-            ax.plot(x, mean, color=c, linewidth=2.2, marker="o", ms=4, label=legend_labels.get(cond, cond))
+            ax.plot(
+                x,
+                mean,
+                color=c,
+                linewidth=2.2,
+                marker="o",
+                ms=4,
+                label=legend_labels.get(cond, cond),
+            )
             ax.fill_between(x, lo, hi, color=c, alpha=0.15, linewidth=0)
 
     # X axis
@@ -380,7 +384,9 @@ def plot_intracellular_lipid_ratio_by_layer(
     ax.spines["bottom"].set_linewidth(spine_w)
 
     ax.tick_params(axis="both", which="both", bottom=True, top=False, left=True, right=False)
-    ax.tick_params(axis="both", which="major", direction="out", length=8, width=tick_w, color="black", pad=8)
+    ax.tick_params(
+        axis="both", which="major", direction="out", length=8, width=tick_w, color="black", pad=8
+    )
 
     # Draw data above axes
     ax.set_axisbelow(False)
@@ -408,14 +414,14 @@ def plot_lipid_ratio_by_layer_allcells(
     droplets: pd.DataFrame,
     outdir: Path,
     filename: str = "AllCells_Lipid_AcylRatio_byLayer.png",
-    split_by_location: bool = False,   # False = combine intra+extra; True = separate
+    split_by_location: bool = False,  # False = combine intra+extra; True = separate
     figsize=(5.0, 5.0),
     dpi: int = 600,
     spine_w: float = 2.2,
     tick_w: float = 2.0,
     y_label: str = "Acyl-chain ratio (2850/2930)",
-    y_major_step: float | None = None, # e.g., 0.1 to force spacing; None = auto
-    transparent: bool = True
+    y_major_step: float | None = None,  # e.g., 0.1 to force spacing; None = auto
+    transparent: bool = True,
 ) -> Path:
     """
     Plot mean±SEM of lipid acyl-chain ratio (2850/2930) across layers for all cell types.
@@ -443,16 +449,25 @@ def plot_lipid_ratio_by_layer_allcells(
             d = df.loc[df["condition"] == cond]
             if d.empty:
                 continue
-            grp = (d.groupby("layer")["ratio_2850_2930"]
-                     .agg(["mean", "count", "std"])
-                     .reindex(LAYER_ORDER))
+            grp = (
+                d.groupby("layer")["ratio_2850_2930"]
+                .agg(["mean", "count", "std"])
+                .reindex(LAYER_ORDER)
+            )
             mean = grp["mean"].to_numpy(dtype=float)
-            sem  = (grp["std"] / np.sqrt(grp["count"].replace(0, np.nan))).to_numpy(dtype=float)
+            sem = (grp["std"] / np.sqrt(grp["count"].replace(0, np.nan))).to_numpy(dtype=float)
             lo, hi = mean - sem, mean + sem
 
             c = COLORS.get(cond, "black")
-            ax.plot(x, mean, color=c, linewidth=2.2, marker="o", ms=4,
-                    label=LEGEND_LABELS.get(cond, cond))
+            ax.plot(
+                x,
+                mean,
+                color=c,
+                linewidth=2.2,
+                marker="o",
+                ms=4,
+                label=LEGEND_LABELS.get(cond, cond),
+            )
             ax.fill_between(x, lo, hi, color=c, alpha=0.15, linewidth=0)
     else:
         # split by location; aggregate by condition × location × layer
@@ -465,17 +480,20 @@ def plot_lipid_ratio_by_layer_allcells(
                 d = df.loc[(df["condition"] == cond) & (df["_loc"] == loc_name)]
                 if d.empty:
                     continue
-                grp = (d.groupby("layer")["ratio_2850_2930"]
-                         .agg(["mean", "count", "std"])
-                         .reindex(LAYER_ORDER))
+                grp = (
+                    d.groupby("layer")["ratio_2850_2930"]
+                    .agg(["mean", "count", "std"])
+                    .reindex(LAYER_ORDER)
+                )
                 mean = grp["mean"].to_numpy(dtype=float)
-                sem  = (grp["std"] / np.sqrt(grp["count"].replace(0, np.nan))).to_numpy(dtype=float)
+                sem = (grp["std"] / np.sqrt(grp["count"].replace(0, np.nan))).to_numpy(dtype=float)
                 lo, hi = mean - sem, mean + sem
 
                 label = f"{LEGEND_LABELS.get(cond, cond)} — {loc_name}"
                 c = COLORS.get(cond, "black")
-                ax.plot(x, mean, color=c, linewidth=2.2, marker="o", ms=3,
-                        linestyle=ls, label=label)
+                ax.plot(
+                    x, mean, color=c, linewidth=2.2, marker="o", ms=3, linestyle=ls, label=label
+                )
                 ax.fill_between(x, lo, hi, color=c, alpha=0.12, linewidth=0)
 
     # X axis
@@ -496,8 +514,9 @@ def plot_lipid_ratio_by_layer_allcells(
     ax.spines["bottom"].set_linewidth(spine_w)
 
     ax.tick_params(axis="both", which="both", bottom=True, top=False, left=True, right=False)
-    ax.tick_params(axis="both", which="major", direction="out",
-                   length=8, width=tick_w, color="black", pad=8)
+    ax.tick_params(
+        axis="both", which="major", direction="out", length=8, width=tick_w, color="black", pad=8
+    )
 
     # draw data above axes lines
     ax.set_axisbelow(False)
@@ -545,10 +564,10 @@ for ct in ["Neurons", "Astrocytes", "Microglia"]:
         droplets=droplets,
         cell_type=ct,
         outdir=OUTDIR,
-        smooth_bands=False,        # True if you want smoothed guides
-        y_major_step=None,         # e.g., 0.1 to force specific ticks
-        set_ymin_to_zero=False,    # typically False for ratios
-        transparent=True
+        smooth_bands=False,  # True if you want smoothed guides
+        y_major_step=None,  # e.g., 0.1 to force specific ticks
+        set_ymin_to_zero=False,  # typically False for ratios
+        transparent=True,
     )
 print("[OK] Saved intracellular lipid ratio bands for Neurons, Astrocytes, Microglia.")
 
@@ -558,7 +577,7 @@ plot_lipid_ratio_by_layer_allcells(
     outdir=OUTDIR,
     filename="AllCells_Lipid_AcylRatio_byLayer_COMBINED.png",
     split_by_location=False,
-    y_major_step=None,      # e.g., 0.1 to force tick spacing
+    y_major_step=None,  # e.g., 0.1 to force tick spacing
 )
 
 # Summaries

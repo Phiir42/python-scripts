@@ -23,16 +23,25 @@ OBJECT_TYPES = ["Lipids", "Lipofuscin", "Lipidated Lipofuscin"]
 # ---- CONSTANTS AND HELPERS -------------------------
 # ====================================================
 LAYER_NAMES = [
-    "Layer I", "Layer II", "Layer III", "Layer IV", "Layer V", "Layer VI",
-    "White Matter", "WM", "WhiteMatter"
+    "Layer I",
+    "Layer II",
+    "Layer III",
+    "Layer IV",
+    "Layer V",
+    "Layer VI",
+    "White Matter",
+    "WM",
+    "WhiteMatter",
 ]
 CLINICOGENOTYPES = ["Control", "AD33", "AD44"]
 CELL_TYPES = ["Microglia", "Astrocytes", "Neurons"]
 
 
 def infer_labels_from_sheet(sheet_name: str):
-    clinicogenotype = next((g for g in CLINICOGENOTYPES if re.search(rf'\b{g}\b', sheet_name, re.I)), None)
-    cell_type       = next((c for c in CELL_TYPES        if re.search(rf'\b{c}\b', sheet_name, re.I)), None)
+    clinicogenotype = next(
+        (g for g in CLINICOGENOTYPES if re.search(rf"\b{g}\b", sheet_name, re.I)), None
+    )
+    cell_type = next((c for c in CELL_TYPES if re.search(rf"\b{c}\b", sheet_name, re.I)), None)
     return clinicogenotype, cell_type
 
 
@@ -54,17 +63,19 @@ def clean_and_ffill_filenames(series: pd.Series) -> pd.Series:
     """Treat empty/whitespace as missing, then forward-fill so blocks inherit the donor."""
     s = series.copy()
     s = s.astype("string")
-    s = s.replace(r'^\s*$', pd.NA, regex=True).ffill()
+    s = s.replace(r"^\s*$", pd.NA, regex=True).ffill()
     return s
 
 
 def extract_donor_from_filename(series: pd.Series) -> pd.Series:
     """Extract donor IDs of form S#### from filenames."""
+
     def get_donor(x):
         if pd.isna(x):
             return np.nan
         m = re.search(r"(S\d+)", str(x))
         return m.group(1) if m else np.nan
+
     return series.apply(get_donor)
 
 
@@ -78,12 +89,9 @@ def melt_layer_object_columns(df: pd.DataFrame) -> pd.DataFrame:
             top_s = str(top).strip()
             if top_s in LAYER_NAMES and isinstance(sub, str) and sub.strip():
                 vals = pd.to_numeric(df[(top, sub)], errors="coerce")  # blanks -> NaN
-                rec = pd.DataFrame({
-                    "Row": df.index,
-                    "Layer": top_s,
-                    "ObjectType": str(sub).strip(),
-                    "Value": vals
-                })
+                rec = pd.DataFrame(
+                    {"Row": df.index, "Layer": top_s, "ObjectType": str(sub).strip(), "Value": vals}
+                )
                 records.append(rec)
     else:
         for col in df.columns:
@@ -92,12 +100,9 @@ def melt_layer_object_columns(df: pd.DataFrame) -> pd.DataFrame:
             parts = [p.strip() for p in re.split(r"[|>/\\]+", col) if p.strip()]
             if len(parts) >= 2 and parts[0] in LAYER_NAMES:
                 vals = pd.to_numeric(df[col], errors="coerce")
-                rec = pd.DataFrame({
-                    "Row": df.index,
-                    "Layer": parts[0],
-                    "ObjectType": parts[1],
-                    "Value": vals
-                })
+                rec = pd.DataFrame(
+                    {"Row": df.index, "Layer": parts[0], "ObjectType": parts[1], "Value": vals}
+                )
                 records.append(rec)
 
     if not records:
@@ -109,7 +114,9 @@ def melt_layer_object_columns(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def compute_nonzero_percent(df_long, object_type, donors_by_row, clinicogenotype, cell_type, sheet_name):
+def compute_nonzero_percent(
+    df_long, object_type, donors_by_row, clinicogenotype, cell_type, sheet_name
+):
     """
     Compute % nonzero per Layer × Donor, ignoring blanks:
     - n_total = count of rows with Value NOT NaN
@@ -120,16 +127,24 @@ def compute_nonzero_percent(df_long, object_type, donors_by_row, clinicogenotype
 
     if out.empty:
         print(f"  [DEBUG] No entries for object '{object_type}' in sheet '{sheet_name}'.")
-        return pd.DataFrame(columns=[
-            "Clinicogenotype", "CellType", "Layer", "Donor", "Sheet",
-            "n_total", "n_nonzero", "pct_nonzero"
-        ])
+        return pd.DataFrame(
+            columns=[
+                "Clinicogenotype",
+                "CellType",
+                "Layer",
+                "Donor",
+                "Sheet",
+                "n_total",
+                "n_nonzero",
+                "pct_nonzero",
+            ]
+        )
 
     # Map donor by original row index
     out["Donor"] = out["Row"].map(donors_by_row) if isinstance(donors_by_row, pd.Series) else np.nan
     out["Clinicogenotype"] = clinicogenotype
-    out["CellType"]        = cell_type
-    out["Sheet"]           = sheet_name
+    out["CellType"] = cell_type
+    out["Sheet"] = sheet_name
 
     # Valid entries are those with real numeric values
     out["valid"] = out["Value"].notna()
@@ -138,19 +153,31 @@ def compute_nonzero_percent(df_long, object_type, donors_by_row, clinicogenotype
     grp_keys = ["Clinicogenotype", "CellType", "Layer", "Donor", "Sheet"]
     summary = (
         out.groupby(grp_keys, dropna=False)
-           .agg(n_total=("valid", "sum"), n_nonzero=("nonzero", "sum"))
-           .reset_index()
+        .agg(n_total=("valid", "sum"), n_nonzero=("nonzero", "sum"))
+        .reset_index()
     )
 
     # Keep groups with ≥1 valid entry
     summary = summary[summary["n_total"] > 0].copy()
     summary["pct_nonzero"] = (summary["n_nonzero"] / summary["n_total"]) * 100.0
-    summary["Layer"] = summary["Layer"].replace({"WhiteMatter": "White Matter", "WM": "White Matter"})
+    summary["Layer"] = summary["Layer"].replace(
+        {"WhiteMatter": "White Matter", "WM": "White Matter"}
+    )
 
     # Debug
     print(f"  [DEBUG] {sheet_name} | {object_type} — groups: {len(summary)}")
-    return summary[["Clinicogenotype", "CellType", "Layer", "Donor", "Sheet",
-                    "n_total", "n_nonzero", "pct_nonzero"]]
+    return summary[
+        [
+            "Clinicogenotype",
+            "CellType",
+            "Layer",
+            "Donor",
+            "Sheet",
+            "n_total",
+            "n_nonzero",
+            "pct_nonzero",
+        ]
+    ]
 
 
 def process_workbook(xlsx_path: str, object_type: str) -> pd.DataFrame:
@@ -183,10 +210,10 @@ def process_workbook(xlsx_path: str, object_type: str) -> pd.DataFrame:
         # Optional debug: nonblank counts per subcolumn BEFORE filtering
         sub_counts_all = (
             df_long.dropna(subset=["Value"])
-                  .groupby("ObjectType")
-                  .size()
-                  .sort_values(ascending=False)
-                  .to_dict()
+            .groupby("ObjectType")
+            .size()
+            .sort_values(ascending=False)
+            .to_dict()
         )
         print(f"\n[DEBUG] Sheet '{sheet}' — nonblank counts per subcolumn: {sub_counts_all}")
 
@@ -196,15 +223,23 @@ def process_workbook(xlsx_path: str, object_type: str) -> pd.DataFrame:
             donors_by_row=donors_by_row,
             clinicogenotype=clinicogenotype,
             cell_type=cell_type,
-            sheet_name=sheet
+            sheet_name=sheet,
         )
         per_sheet.append(summary)
 
     if not per_sheet:
-        return pd.DataFrame(columns=[
-            "Clinicogenotype", "CellType", "Layer", "Donor", "Sheet",
-            "n_total", "n_nonzero", "pct_nonzero"
-        ])
+        return pd.DataFrame(
+            columns=[
+                "Clinicogenotype",
+                "CellType",
+                "Layer",
+                "Donor",
+                "Sheet",
+                "n_total",
+                "n_nonzero",
+                "pct_nonzero",
+            ]
+        )
 
     combined = pd.concat(per_sheet, axis=0, ignore_index=True)
     print(f"[DEBUG] Total rows for '{object_type}': {len(combined)}\n")
@@ -220,12 +255,12 @@ def donor_merged(summary_df: pd.DataFrame) -> pd.DataFrame:
         return summary_df.copy()
     grp_keys = ["Clinicogenotype", "CellType", "Layer", "Sheet"]
     merged = (
-        summary_df.groupby(grp_keys, dropna=False)[["n_total", "n_nonzero"]]
-                  .sum()
-                  .reset_index()
+        summary_df.groupby(grp_keys, dropna=False)[["n_total", "n_nonzero"]].sum().reset_index()
     )
     merged["pct_nonzero"] = (merged["n_nonzero"] / merged["n_total"]) * 100.0
-    return merged[["Clinicogenotype", "CellType", "Layer", "Sheet", "n_total", "n_nonzero", "pct_nonzero"]]
+    return merged[
+        ["Clinicogenotype", "CellType", "Layer", "Sheet", "n_total", "n_nonzero", "pct_nonzero"]
+    ]
 
 
 def genotype_and_sheet_merged(merged_df: pd.DataFrame) -> pd.DataFrame:
@@ -237,11 +272,7 @@ def genotype_and_sheet_merged(merged_df: pd.DataFrame) -> pd.DataFrame:
     if merged_df.empty:
         return merged_df.copy()
     grp_keys = ["CellType", "Layer"]
-    out = (
-        merged_df.groupby(grp_keys, dropna=False)[["n_total", "n_nonzero"]]
-                 .sum()
-                 .reset_index()
-    )
+    out = merged_df.groupby(grp_keys, dropna=False)[["n_total", "n_nonzero"]].sum().reset_index()
     out["pct_nonzero"] = (out["n_nonzero"] / out["n_total"]) * 100.0
     return out[["CellType", "Layer", "n_total", "n_nonzero", "pct_nonzero"]]
 
@@ -269,7 +300,9 @@ with pd.ExcelWriter(OUTPUT_XLSX, engine="openpyxl") as writer:
 
         # NEW: merge across clinicogenotypes *and* sheets
         gs_df = genotype_and_sheet_merged(merged_df)
-        gs_sheet = (obj[:22] + "_AllGenosAllSheets") if len(obj) > 16 else (obj + "_AllGenosAllSheets")
+        gs_sheet = (
+            (obj[:22] + "_AllGenosAllSheets") if len(obj) > 16 else (obj + "_AllGenosAllSheets")
+        )
         gs_sheet = gs_sheet[:31]
         gs_df.to_excel(writer, sheet_name=gs_sheet, index=False)
         print(f"  ✅ {len(gs_df)} rows written to sheet '{gs_sheet}'")

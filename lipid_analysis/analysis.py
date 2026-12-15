@@ -24,7 +24,13 @@ from .config_utils import resolve_marker_name
 from .constants import CARS_CH, LOG_LEVEL, VERBOSE
 from .imaging import composite_fluorescence, get_corrected_cars_stack, get_fluorescence_stack
 from .io_utils import ensure_subdirectory, save_composite_images
-from .segmentation import find_foci, process_fluorescence_channel, process_fluorescence_stack, assess_low_feature, colocalize_objects_3d
+from .segmentation import (
+    find_foci,
+    process_fluorescence_channel,
+    process_fluorescence_stack,
+    assess_low_feature,
+    colocalize_objects_3d,
+)
 from .visualize import debug_display_3way_segmentation, debug_display_dapi
 
 
@@ -127,30 +133,30 @@ def analyze_3way_intracellular_objects(
     if cell_mask_3d.ndim != 3:
         raise ValueError(f"cell_mask_3d must be (Z,H,W), got {cell_mask_3d.shape}")
     labeled_cells_3d = measure.label(cell_mask_3d.astype(bool, copy=False), connectivity=1)
-    
+
     results: Results = []
     summary: Summary = []
-    
+
     for cell in measure.regionprops(labeled_cells_3d):
         cell_id = int(cell.label)
         # 3-D mask and counts
-        cell_mask_region_3d = (labeled_cells_3d == cell_id)
+        cell_mask_region_3d = labeled_cells_3d == cell_id
         # Legacy 2-D "area" fields via MIP (kept for backward compatibility):
         cell_area_px = int(np.max(cell_mask_region_3d, axis=0).sum())
         cell_area_um2 = float(cell_area_px) * (pixel_size_microns**2)
         # True 3-D cell volume in voxels (new, used for volume percentages):
         cell_volume_voxels = int(cell_mask_region_3d.sum())
-    
+
         pure_lipid_lamp2_count = 0
         lipid_lipo_lamp2_count = 0
         pure_lipo_lamp2_count = 0
-    
+
         def _overlaps_lamp2(coords_3d: np.ndarray) -> bool:
             if lamp2_mask_3d is None:
                 return False
             zz, yy, xx = coords_3d[:, 0], coords_3d[:, 1], coords_3d[:, 2]
             return bool(np.any(lamp2_mask_3d[zz, yy, xx]))
-    
+
         # Voxel accumulators for volume percentages
         pure_lipid_voxels_sum = 0
         lipid_lipofuscin_voxels_sum = 0
@@ -185,7 +191,7 @@ def analyze_3way_intracellular_objects(
                     "lamp2_colocalized": lamp2_hit,
                 }
             )
-    
+
         # B) lipid + lipofuscin (3-D; cars intensity)
         lipo_lipid_in_cell = labeled_lipo_lipid_3d * cell_mask_region_3d
         lipid_lipo_count = 0
@@ -213,7 +219,7 @@ def analyze_3way_intracellular_objects(
                     "lamp2_colocalized": lamp2_hit,
                 }
             )
-    
+
         # C) pure lipofuscin (3-D; AF intensity if available)
         pure_lipo_in_cell = labeled_pure_lipo_3d * cell_mask_region_3d
         pure_lipo_count = 0
@@ -221,7 +227,8 @@ def analyze_3way_intracellular_objects(
         if auto_stack is None:
             logger.debug("No autofluorescence stack provided for intensity stats.")
         for region_pure_l in measure.regionprops(
-            pure_lipo_in_cell, intensity_image=(auto_stack if auto_stack is not None else cars_stack)
+            pure_lipo_in_cell,
+            intensity_image=(auto_stack if auto_stack is not None else cars_stack),
         ):
             voxels = int(region_pure_l.area)
             area_um2 = float(voxels) * (pixel_size_microns**2)
@@ -245,10 +252,10 @@ def analyze_3way_intracellular_objects(
                     "lamp2_colocalized": lamp2_hit,
                 }
             )
-    
+
         def _pct_vox(vox: int) -> float:
             return 100.0 * float(vox) / float(cell_volume_voxels) if cell_volume_voxels > 0 else 0.0
-    
+
         summary.append(
             {
                 "file_name": file_name,
@@ -328,7 +335,8 @@ def process_nd2_pair(
     stacks_label = m.group(1) if m else ""
     cell_marker_map = config.get("cell_marker_map", {})  # type: ignore[assignment]
     chosen_cell_markers = cell_marker_map.get(  # type: ignore[call-arg]
-        stacks_label, config.get("cell_markers", [])  # type: ignore[arg-type]
+        stacks_label,
+        config.get("cell_markers", []),  # type: ignore[arg-type]
     )
     logger.info(
         "%s marker set for '%s': %s",
@@ -348,10 +356,7 @@ def process_nd2_pair(
         for pos in range(fluoro_nd2.sizes["v"]):
             fluoro_nd2.default_coords["v"] = pos
             cars_nd2.default_coords["v"] = pos
-            file_stub = (
-                os.path.splitext(os.path.basename(fluorescence_path))[0]
-                + f"_pos{pos + 1}"
-            )
+            file_stub = os.path.splitext(os.path.basename(fluorescence_path))[0] + f"_pos{pos + 1}"
 
             # DAPI (optional)
             dapi_ch_idx = config["channel_map"].get("DAPI", None)  # type: ignore[index]
@@ -418,21 +423,21 @@ def process_nd2_pair(
                 myelin_masks_z: List[np.ndarray] = []
                 for z in range(corrected_cars_stack.shape[0]):
                     z_img = corrected_cars_stack[z]
-            
+
                     # Per-slice low-feature assessment (same thresholds as before)
                     low_feat, metrics = assess_low_feature(
                         z_img,
                         sigma=1.0,
                         remove_saturated=True,
                         sat_thresh=float(foci_params["saturation_threshold"]),  # type: ignore[index]
-                        sat_min=int(foci_params["saturated_min_size"]),         # type: ignore[index]
+                        sat_min=int(foci_params["saturated_min_size"]),  # type: ignore[index]
                         edge_min_frac=0.16,
                         lap_var_thresh=4.8e-3,
                         snr_thresh=0.285,
                         debug=VERBOSE,  # set VERBOSE for slice-level prints
                     )
                     sdmul = 2.4 if low_feat else 1.2
-            
+
                     mask_z = find_foci(
                         z_img,
                         sigma=1.0,
@@ -441,18 +446,20 @@ def process_nd2_pair(
                         std_dev_multiplier=sdmul,
                         remove_saturated=True,
                         saturation_threshold=float(foci_params["saturation_threshold"]),  # type: ignore[index]
-                        saturated_min_size=int(foci_params["saturated_min_size"]),        # type: ignore[index]
+                        saturated_min_size=int(foci_params["saturated_min_size"]),  # type: ignore[index]
                         separate_objects=False,
                         morph_op="closing",
                         morph_radius=2,
                         debug=False,
                     )
                     myelin_masks_z.append(mask_z.astype(bool, copy=False))
-            
+
                 myelin_3d = np.stack(myelin_masks_z, axis=0)  # (Z, H, W) bool
-            
+
             except Exception:
-                logger.exception("Per-slice myelin detection failed; continuing with empty 3-D mask.")
+                logger.exception(
+                    "Per-slice myelin detection failed; continuing with empty 3-D mask."
+                )
                 myelin_3d = np.zeros_like(corrected_cars_stack, dtype=bool)
 
             # Per-slice CARS droplet/foci mask (3-D)
@@ -464,16 +471,19 @@ def process_nd2_pair(
 
             # Autofluorescence channel (optional)
             auto_ch_idx = config["channel_map"].get("Autofluorescence")  # type: ignore[index]
-            auto_slice: Optional[np.ndarray] = None            # 2-D MIP (for debug)
+            auto_slice: Optional[np.ndarray] = None  # 2-D MIP (for debug)
             auto_mask_3d = np.zeros_like(corrected_cars_stack, dtype=bool)  # (Z,H,W) default
             if auto_ch_idx is not None:
                 # 3-D AF stack
                 auto_stack = get_fluorescence_stack(
-                    fluoro_nd2, int(auto_ch_idx), pos, config["morphology_params"]["autofluorescence_params"]  # type: ignore[index]
+                    fluoro_nd2,
+                    int(auto_ch_idx),
+                    pos,
+                    config["morphology_params"]["autofluorescence_params"],  # type: ignore[index]
                 )  # (Z, H, W)
                 # 2-D MIP only for displays/debug
                 auto_slice = auto_stack.max(axis=0)
-            
+
                 # Per-slice AF mask (3-D)
                 af_masks_z: List[np.ndarray] = []
                 for z in range(auto_stack.shape[0]):
@@ -499,43 +509,51 @@ def process_nd2_pair(
                     )
                     lamp2_masks_z: List[np.ndarray] = []
                     from skimage.morphology import dilation
+
                     for z in range(lamp2_stack.shape[0]):
                         lz = find_foci(lamp2_stack[z], **lamp2_params)  # type: ignore[arg-type]
                         # light 2-D dilation like before (disk(1)); keep 2-D to match prior behavior
                         from skimage.morphology import disk
+
                         lz = dilation(lz, disk(1))
                         lamp2_masks_z.append(lz.astype(bool, copy=False))
                     lamp2_mask_3d = np.stack(lamp2_masks_z, axis=0)  # (Z,H,W)
                 except Exception:
                     logger.exception("LAMP2 detection failed; continuing without it.")
                     lamp2_mask_3d = None
-            
+
             min_overlap = int(foci_params.get("min_size", 20))
-            labeled_pure_lipid_3d, labeled_lipo_lipid_3d, labeled_pure_lipo_3d = colocalize_objects_3d(
-                cars_foci_mask_3d,
-                auto_mask_3d,
-                min_overlap=min_overlap,
+            labeled_pure_lipid_3d, labeled_lipo_lipid_3d, labeled_pure_lipo_3d = (
+                colocalize_objects_3d(
+                    cars_foci_mask_3d,
+                    auto_mask_3d,
+                    min_overlap=min_overlap,
+                )
             )
-            
+
             # Boolean views for visualization and myelin exclusion (3-D)
-            pure_lipid_3d        = (labeled_pure_lipid_3d > 0)
-            lipid_lipofuscin_3d  = (labeled_lipo_lipid_3d > 0)
-            pure_lipofuscin_3d   = (labeled_pure_lipo_3d > 0)
+            pure_lipid_3d = labeled_pure_lipid_3d > 0
+            lipid_lipofuscin_3d = labeled_lipo_lipid_3d > 0
+            pure_lipofuscin_3d = labeled_pure_lipo_3d > 0
 
             # Strict 3-D exclusion: subtract all other features (3-D union) from myelin_3d
-            other_features_3d = (pure_lipid_3d | lipid_lipofuscin_3d | pure_lipofuscin_3d)
+            other_features_3d = pure_lipid_3d | lipid_lipofuscin_3d | pure_lipofuscin_3d
             myelin_3d_refined = myelin_3d & (~other_features_3d)
-            
+
             # Volume fraction (voxels) → percentage
-            myelin_vol_frac = float(myelin_3d_refined.sum()) / float(myelin_3d_refined.size) if myelin_3d_refined.size else 0.0
+            myelin_vol_frac = (
+                float(myelin_3d_refined.sum()) / float(myelin_3d_refined.size)
+                if myelin_3d_refined.size
+                else 0.0
+            )
             myelin_pct = 100.0 * myelin_vol_frac
-            
+
             # 2-D MIPs for unchanged debug display
-            pure_lipid_mask        = pure_lipid_3d.max(axis=0)
-            lipid_lipofuscin_mask  = lipid_lipofuscin_3d.max(axis=0)
-            pure_lipofuscin_mask   = pure_lipofuscin_3d.max(axis=0)
-            myelin_mask_refined    = myelin_3d_refined.max(axis=0)
-            cars_foci_mask         = cars_foci_mask_3d.max(axis=0)  # for the quick CARS overlay panel
+            pure_lipid_mask = pure_lipid_3d.max(axis=0)
+            lipid_lipofuscin_mask = lipid_lipofuscin_3d.max(axis=0)
+            pure_lipofuscin_mask = pure_lipofuscin_3d.max(axis=0)
+            myelin_mask_refined = myelin_3d_refined.max(axis=0)
+            cars_foci_mask = cars_foci_mask_3d.max(axis=0)  # for the quick CARS overlay panel
 
             # Per-marker cell masks (alias-aware; no filename gating)
             for cm in chosen_cell_markers:  # type: ignore[assignment]
@@ -559,28 +577,31 @@ def process_nd2_pair(
                     fluorescence_params.get("threshold_method", "otsu"),  # type: ignore[arg-type]
                 )
                 offset_val = cm_thresholds.get(
-                    "offset", fluorescence_params.get("offset", 1.0)  # type: ignore[arg-type]
+                    "offset",
+                    fluorescence_params.get("offset", 1.0),  # type: ignore[arg-type]
                 )
 
                 # 3-D cell mask from slice-wise thresholding
                 cm_mask_3d = process_fluorescence_stack(
                     cm_stack,
-                    cell_size=fluorescence_params["cell_size"],            # type: ignore[index]
-                    min_size=fluorescence_params["min_size"],              # type: ignore[index]
+                    cell_size=fluorescence_params["cell_size"],  # type: ignore[index]
+                    min_size=fluorescence_params["min_size"],  # type: ignore[index]
                     closing_radius=fluorescence_params["closing_radius"],  # type: ignore[index]
                     gaussian_sigma=fluorescence_params["gaussian_sigma"],  # type: ignore[index]
-                    fill_holes=fluorescence_params["fill_holes"],          # type: ignore[index]
+                    fill_holes=fluorescence_params["fill_holes"],  # type: ignore[index]
                     threshold_method=threshold_method,
                     offset=offset_val,
                     exclude_dark_regions=fluorescence_params.get("exclude_dark_regions", True),  # type: ignore[index]
-                    dark_threshold=fluorescence_params.get("dark_threshold", 50),                # type: ignore[index]
-                    min_hole_size=fluorescence_params.get("min_hole_size", 20_000),              # type: ignore[index]
+                    dark_threshold=fluorescence_params.get("dark_threshold", 50),  # type: ignore[index]
+                    min_hole_size=fluorescence_params.get("min_hole_size", 20_000),  # type: ignore[index]
                     min_voxels_3d=10000,  # set if you want strict 3-D cleanup
                     debug=False,
                     # NEW: optional bad-slice fallback knobs (all default to "off" if missing)
                     bad_slice_frac_threshold=fluorescence_params.get("bad_slice_frac_threshold"),
                     bad_slice_max_components=fluorescence_params.get("bad_slice_max_components"),
-                    bad_slice_use_mip_if_fraction_over=fluorescence_params.get("bad_slice_use_mip_if_fraction_over"),
+                    bad_slice_use_mip_if_fraction_over=fluorescence_params.get(
+                        "bad_slice_use_mip_if_fraction_over"
+                    ),
                     clip_to_mip_mask=bool(fluorescence_params.get("clip_to_mip_mask", False)),
                 )
                 # 2-D MIPs for displays/overlays stay exactly as before
@@ -605,8 +626,8 @@ def process_nd2_pair(
                     labeled_pure_lipid_3d,
                     labeled_lipo_lipid_3d,
                     labeled_pure_lipo_3d,
-                    cm_mask_3d,                    # 3-D cell mask
-                    corrected_cars_stack,       # 3-D CARS
+                    cm_mask_3d,  # 3-D cell mask
+                    corrected_cars_stack,  # 3-D CARS
                     auto_stack if auto_ch_idx is not None else None,  # 3-D AF or None
                     file_name=os.path.basename(fluorescence_path),
                     z_stack=pos + 1,
@@ -652,11 +673,10 @@ def process_nd2_pair(
 
                 if dapi_mask is not None:
                     images_dir = ensure_subdirectory(
-                        config["paths"]["data_directory"], "Images"  # type: ignore[index]
+                        config["paths"]["data_directory"],
+                        "Images",  # type: ignore[index]
                     )
-                    out_overlay_path = os.path.join(
-                        images_dir, f"{file_stub}_DAPI_{cm_key}.png"
-                    )
+                    out_overlay_path = os.path.join(images_dir, f"{file_stub}_DAPI_{cm_key}.png")
                     from .visualize import save_dapi_marker_overlay
 
                     save_dapi_marker_overlay(
@@ -669,9 +689,7 @@ def process_nd2_pair(
                 if ch_idx is None:
                     continue
                 z_stack_fl = [
-                    np.nan_to_num(
-                        fluoro_nd2.get_frame_2D(v=pos, c=int(ch_idx), z=z_slice)
-                    )
+                    np.nan_to_num(fluoro_nd2.get_frame_2D(v=pos, c=int(ch_idx), z=z_slice))
                     for z_slice in range(fluoro_nd2.sizes.get("z", 1))
                 ]
                 marker_max = np.max(np.stack(z_stack_fl, axis=0), axis=0)

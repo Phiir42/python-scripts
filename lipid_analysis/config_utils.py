@@ -58,18 +58,14 @@ def load_config(py_file_path: str) -> Dict[str, Any]:
     try:
         spec.loader.exec_module(mod)  # type: ignore[union-attr]
     except Exception as exc:  # noqa: BLE001
-        raise ImportError(
-            f"Failed to import config module '{py_file_path}': {exc}"
-        ) from exc
+        raise ImportError(f"Failed to import config module '{py_file_path}': {exc}") from exc
 
     if not hasattr(mod, "config"):
         raise AttributeError(f"'config' not found in module: {py_file_path}")
 
     cfg = getattr(mod, "config")
     if not isinstance(cfg, dict):
-        raise TypeError(
-            f"'config' must be a dict, got {type(cfg).__name__} in {py_file_path}"
-        )
+        raise TypeError(f"'config' must be a dict, got {type(cfg).__name__} in {py_file_path}")
 
     # Allow a temporary root override via env (used if CLI doesn't pass one)
     root_override = os.environ.get("LIPID_ROOT", None)

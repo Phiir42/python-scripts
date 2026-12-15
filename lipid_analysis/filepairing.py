@@ -147,8 +147,8 @@ def parse_nd2_filename(filename: str, config: Mapping[str, object]) -> ND2Meta:
         "markers_found": found_markers,
         "contains_cars": contains_cars,
         "magnification": magnification,
-        "stacks_label": stacks_label,       # '' if absent
-        "stacks_number": stacks_number,     # int or None
+        "stacks_label": stacks_label,  # '' if absent
+        "stacks_number": stacks_number,  # int or None
     }
 
 
@@ -278,7 +278,11 @@ def match_fluoro_and_cars(
             c_markers_sorted = "-".join(sorted(c_markers)) if c_markers else "NoMarkers"
             label_str: str = f_meta["stacks_label"]  # '' allowed
             num_str = "" if f_stacks_num is None else str(f_stacks_num)
-            key = f"{f_meta['prefix']}-Stacks{label_str}{num_str}-{c_markers_sorted}" if f_meta["prefix"] else f"Stacks{label_str}{num_str}-{c_markers_sorted}"
+            key = (
+                f"{f_meta['prefix']}-Stacks{label_str}{num_str}-{c_markers_sorted}"
+                if f_meta["prefix"]
+                else f"Stacks{label_str}{num_str}-{c_markers_sorted}"
+            )
 
             paired_files[key] = {"fluorescence": f_path, "CARS": c_path}
             break  # assume 1:1 pairing; stop at the first match

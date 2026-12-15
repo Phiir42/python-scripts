@@ -181,10 +181,10 @@ def compute_features_table(df_peak_fits: pd.DataFrame) -> pd.DataFrame:
     denom12I = (I2850 + I2885).replace(0, np.nan)
     denomBGI = (I2885 + I2935 + I2960).replace(0, np.nan)
 
-    out["R_pack"] = (I2885 / denom1I).astype(float)           # packing/order
-    out["U"] = (I3010 / denom1I).astype(float)                 # unsaturation
+    out["R_pack"] = (I2885 / denom1I).astype(float)  # packing/order
+    out["U"] = (I3010 / denom1I).astype(float)  # unsaturation
     out["R_hi"] = ((I2935 + I2960) / denom12I).astype(float)
-    out["Rbg_I"] = (I2850 / denomBGI).astype(float)            # myelin guard (Option B)
+    out["Rbg_I"] = (I2850 / denomBGI).astype(float)  # myelin guard (Option B)
 
     # Optional fields expected by the classifier; default if absent
     if "SNR_fit" not in out.columns:

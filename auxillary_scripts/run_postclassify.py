@@ -24,6 +24,7 @@ Requirements: pandas, openpyxl. This file should be in the same folder as
 `classify_rules.py` and `hyperspec_features.py`, or run from the repo root
 so `lipid_analysis` is importable.
 """
+
 from __future__ import annotations
 
 import os
@@ -39,12 +40,12 @@ import pandas as pd
 # USER SETTINGS
 # -------------------------
 BASE_DIR = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025"
-SHEET_OVERRIDE: Optional[str] = None   # e.g., "Peak Fits" or None to auto-detect
-DRY_RUN: bool = False                  # if True, don't write back to Excel
-CONSOLIDATE: bool = True               # write consolidated CSV in BASE_DIR
+SHEET_OVERRIDE: Optional[str] = None  # e.g., "Peak Fits" or None to auto-detect
+DRY_RUN: bool = False  # if True, don't write back to Excel
+CONSOLIDATE: bool = True  # write consolidated CSV in BASE_DIR
 CONSOLIDATE_NAME: str = "Hyperspectral_Classification_Summary.csv"
 GLOB_PATTERN: str = "**/Hyperspectral_Results_*.xlsx"  # recursive discovery
-RULES_JSON: Optional[str] = None       # path to rules override JSON
+RULES_JSON: Optional[str] = None  # path to rules override JSON
 # -------------------------
 
 # Try local imports first, fall back to package import if needed
@@ -71,6 +72,7 @@ except Exception:
 # Helpers: discovery & sheet selection
 # -------------------------
 
+
 def discover_all(base_dir: str, pattern: str) -> List[str]:
     """Recursively find matching Excel workbooks under base_dir."""
     search = os.path.join(base_dir, pattern)
@@ -96,6 +98,7 @@ def pick_sheet(xlsx_path: str, override: Optional[str]) -> Optional[str]:
 # -------------------------
 # Helpers: regex extraction from source_file path
 # -------------------------
+
 
 def parse_clinicogenotype(path_like: str) -> str:
     # Search the full relative path for robustness
@@ -196,6 +199,7 @@ def detect_out_id_column(df: pd.DataFrame) -> Optional[str]:
 # Core per-file classify + annotate
 # -------------------------
 
+
 def classify_single_file(
     filepath: str,
     rules_json: Optional[str],
@@ -210,7 +214,9 @@ def classify_single_file(
     try:
         df = pd.read_excel(filepath, sheet_name=sheet, engine="openpyxl")
     except Exception as e:
-        print(f"[postclassify/spyder] Skipping {os.path.basename(filepath)}: failed to read '{sheet}' ({e})")
+        print(
+            f"[postclassify/spyder] Skipping {os.path.basename(filepath)}: failed to read '{sheet}' ({e})"
+        )
         return None
 
     rules = load_rules(rules_json)
@@ -247,9 +253,12 @@ def classify_single_file(
                 filepath, mode="a", engine="openpyxl", if_sheet_exists="replace"
             ) as writer:
                 out.to_excel(writer, sheet_name="Classification", index=False)
-            print(f"[postclassify/spyder] Wrote 'Classification' sheet → {os.path.basename(filepath)}")
+            print(
+                f"[postclassify/spyder] Wrote 'Classification' sheet → {os.path.basename(filepath)}"
+            )
         except TypeError:
             from openpyxl import load_workbook
+
             try:
                 wb = load_workbook(filepath)
                 if "Classification" in wb.sheetnames:
@@ -258,7 +267,9 @@ def classify_single_file(
                     wb.save(filepath)
                 with pd.ExcelWriter(filepath, mode="a", engine="openpyxl") as writer:
                     out.to_excel(writer, sheet_name="Classification", index=False)
-                print(f"[postclassify/spyder] Wrote 'Classification' sheet → {os.path.basename(filepath)}")
+                print(
+                    f"[postclassify/spyder] Wrote 'Classification' sheet → {os.path.basename(filepath)}"
+                )
             except Exception as e:
                 print(f"[postclassify/spyder] Failed Excel write for {filepath}: {e}")
         except Exception as e:
@@ -271,7 +282,10 @@ def classify_single_file(
 # Consolidation
 # -------------------------
 
-def consolidate(rows: Iterable[pd.DataFrame], records_meta: List[dict], base_dir: str, name: str) -> None:
+
+def consolidate(
+    rows: Iterable[pd.DataFrame], records_meta: List[dict], base_dir: str, name: str
+) -> None:
     """Combine all per-file tables into one CSV, adding source-derived fields."""
     dfs = []
     for r, meta in zip(rows, records_meta):
@@ -280,9 +294,9 @@ def consolidate(rows: Iterable[pd.DataFrame], records_meta: List[dict], base_dir
         r2 = r.copy()
         # add meta columns to each chunk
         r2.insert(0, "source_file", meta["source_file"])  # relative path under BASE_DIR
-        r2.insert(1, "sheet_used", meta["sheet_used"])    # actual sheet or 'auto'
+        r2.insert(1, "sheet_used", meta["sheet_used"])  # actual sheet or 'auto'
         r2.insert(2, "clinicogenotype", meta["clinicogenotype"])  # Control/AD33/AD44/Unknown
-        r2.insert(3, "cortical_layer", meta["cortical_layer"])    # L1..L6/WM/N/A
+        r2.insert(3, "cortical_layer", meta["cortical_layer"])  # L1..L6/WM/N/A
         dfs.append(r2)
 
     if not dfs:
@@ -301,6 +315,7 @@ def consolidate(rows: Iterable[pd.DataFrame], records_meta: List[dict], base_dir
 # -------------------------
 # Main runner
 # -------------------------
+
 
 def run() -> None:
     print("[postclassify/spyder] Starting…")

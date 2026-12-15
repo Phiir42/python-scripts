@@ -17,7 +17,7 @@ from skimage.filters import (
     threshold_sauvola,
     threshold_triangle,
     threshold_yen,
-    sobel
+    sobel,
 )
 from skimage.morphology import closing, disk, opening, remove_small_objects
 
@@ -115,7 +115,9 @@ def process_fluorescence_channel(
         elif thr_m == "yen":
             base_threshold = float(threshold_yen(valid_pixels))
         else:
-            logger.warning("Unknown threshold_method '%s'; falling back to 'otsu'.", threshold_method)
+            logger.warning(
+                "Unknown threshold_method '%s'; falling back to 'otsu'.", threshold_method
+            )
             base_threshold = float(threshold_otsu(valid_pixels))
     else:
         base_threshold = float("inf")
@@ -123,24 +125,24 @@ def process_fluorescence_channel(
     # --- Apply either global or local threshold ---
     thr_m = (threshold_method or "otsu").lower()
     use_local = thr_m.startswith("local")  # "local" means adaptive local mean/gaussian
-    use_sauvola = (thr_m == "sauvola")
+    use_sauvola = thr_m == "sauvola"
 
     if use_sauvola:
         # Slightly larger window; helps avoid local noise gluing neurites together
         block_size = max(75, int(2.5 * np.sqrt(max(cell_size, 1))))
         if block_size % 2 == 0:
             block_size += 1
-    
+
         # Robust normalize to [0,1] so Sauvola's k, R behave consistently
         v = image_slice.astype(np.float32, copy=False)
         p1, p99 = np.percentile(v[~np.isnan(v)], [1, 99]) if v.size else (0.0, 1.0)
         denom = max(p99 - p1, 1e-6)
         v_norm = np.clip((v - p1) / denom, 0.0, 1.0)
-    
+
         k = float(np.clip(offset, 0.05, 0.8))
         # Modestly smaller r makes the threshold less permissive
         local_thresh = threshold_sauvola(v_norm, window_size=block_size, k=k, r=0.35)
-    
+
         # Compare in the normalized domain, then bring mask back
         binary_mask = v_norm > local_thresh
     elif use_local:
@@ -149,7 +151,7 @@ def process_fluorescence_channel(
         block_size = int(2 * np.sqrt(cell_size))
         if block_size % 2 == 0:
             block_size += 1
-    
+
         # Interpret 'offset' the same way as the global path:
         # larger offset => *more conservative* (higher effective threshold).
         # threshold_local uses (local_mean - offset), so to RAISE the threshold
@@ -159,19 +161,21 @@ def process_fluorescence_channel(
             robust_scale = max((p99 - p1) / 16.0, 1.0)
         else:
             robust_scale = 10.0
-        
+
         # Map user 'offset' to a negative bias so larger values are stricter.
         # Example: offset=1.0 -> -1.0*scale (stricter than 0), offset=0.5 -> -0.5*scale (mild),
         # offset=2.0 -> -2.0*scale (much stricter).
         local_offset = -abs(float(offset)) * robust_scale
-        
-        local_thresh = threshold_local(image_slice, block_size, method="gaussian", offset=local_offset)
+
+        local_thresh = threshold_local(
+            image_slice, block_size, method="gaussian", offset=local_offset
+        )
         binary_mask = image_slice > local_thresh
 
     else:
         final_threshold = base_threshold * float(offset)
         binary_mask = image_slice > final_threshold
-    
+
     binary_mask[exclude_mask] = False
 
     cleaned_mask = remove_small_objects(binary_mask, min_size=int(min_size))
@@ -183,6 +187,7 @@ def process_fluorescence_channel(
 
     if debug:
         import matplotlib.pyplot as plt
+
         fig, axes = plt.subplots(1, 5, figsize=(20, 4))
         axes[0].imshow(image_slice, cmap="gray")
         axes[0].set_title("Raw Fluorescence")
@@ -265,9 +270,9 @@ def process_fluorescence_stack(
     m3d = np.stack(masks, axis=0)
 
     # --- NEW: Pathological-slice fallback using a robust MIP mask ---
-    use_frac = (bad_slice_frac_threshold is not None)
-    use_comp = (bad_slice_max_components is not None)
-    use_many = (bad_slice_use_mip_if_fraction_over is not None)
+    use_frac = bad_slice_frac_threshold is not None
+    use_comp = bad_slice_max_components is not None
+    use_many = bad_slice_use_mip_if_fraction_over is not None
     if use_frac or use_comp or clip_to_mip_mask:
         # Build MIP mask once with the same params
         mip = np.max(stack_3d, axis=0) if stack_3d.size else np.zeros_like(stack_3d[0])
@@ -289,12 +294,19 @@ def process_fluorescence_stack(
         bad_idx: np.ndarray | None = None
         if use_frac or use_comp:
             import numpy as _np
-            bad_by_frac = _np.array(per_slice_fracs) >= (bad_slice_frac_threshold or 1.1)  # off if None
-            bad_by_comp = _np.array(per_slice_comps) >= (bad_slice_max_components or _np.iinfo(_np.int32).max)
+
+            bad_by_frac = _np.array(per_slice_fracs) >= (
+                bad_slice_frac_threshold or 1.1
+            )  # off if None
+            bad_by_comp = _np.array(per_slice_comps) >= (
+                bad_slice_max_components or _np.iinfo(_np.int32).max
+            )
             bad_idx = _np.where(bad_by_frac | bad_by_comp)[0]
 
             if bad_idx.size > 0:
-                if use_many and (bad_idx.size / m3d.shape[0]) >= float(bad_slice_use_mip_if_fraction_over):
+                if use_many and (bad_idx.size / m3d.shape[0]) >= float(
+                    bad_slice_use_mip_if_fraction_over
+                ):
                     m3d[:, :, :] = mip_mask[None, :, :]
                 else:
                     m3d[bad_idx, :, :] = mip_mask[None, :, :]
@@ -543,15 +555,19 @@ def assess_low_feature(
         + int(lap_var < lap_var_thresh)
         + (int(snr < snr_thresh) if snr_thresh is not None else 0)
     )
-    low_feature = (fails >= 2)
+    low_feature = fails >= 2
 
     if debug:
         logger.debug(
             "[LOWFEAT] rr=%.4f (<%.3f) | ed=%.4f (<%.3f) | lapvar=%.4e (<%.3e) | snr=%.3f (<%s) → low=%s",
-            robust_range, rr_thresh,
-            edge_density, edge_min_frac,
-            lap_var, lap_var_thresh,
-            snr, f"{snr_thresh:.3f}" if snr_thresh is not None else "—",
+            robust_range,
+            rr_thresh,
+            edge_density,
+            edge_min_frac,
+            lap_var,
+            lap_var_thresh,
+            snr,
+            f"{snr_thresh:.3f}" if snr_thresh is not None else "—",
             low_feature,
         )
 
@@ -582,11 +598,11 @@ def colocalize_objects_3d(
     - Otherwise, fall back to one-to-one pairing with the original size-ratio gate.
     """
     cars_labels = label(cars_mask_3d, connectivity=2)
-    af_labels   = label(af_mask_3d,   connectivity=2)
+    af_labels = label(af_mask_3d, connectivity=2)
 
     labeled_pure_lipid = np.zeros_like(cars_labels, dtype=np.int32)
     labeled_lipo_lipid = np.zeros_like(cars_labels, dtype=np.int32)
-    labeled_pure_lipo  = np.zeros_like(af_labels,   dtype=np.int32)
+    labeled_pure_lipo = np.zeros_like(af_labels, dtype=np.int32)
 
     max_cid = int(cars_labels.max())
     max_aid = int(af_labels.max())
@@ -595,12 +611,12 @@ def colocalize_objects_3d(
         return labeled_pure_lipid, labeled_lipo_lipid, labeled_pure_lipo
 
     cars_sizes = np.bincount(cars_labels.ravel(), minlength=max_cid + 1)
-    af_sizes   = np.bincount(af_labels.ravel(),   minlength=max_aid + 1)
+    af_sizes = np.bincount(af_labels.ravel(), minlength=max_aid + 1)
 
     # Build AF -> list of (cid, overlap)
     af_to_cids: Dict[int, List[Tuple[int, int]]] = {aid: [] for aid in range(1, max_aid + 1)}
     for cid in range(1, max_cid + 1):
-        cid_mask = (cars_labels == cid)
+        cid_mask = cars_labels == cid
         if not np.any(cid_mask):
             continue
         af_touch = af_labels[cid_mask]
@@ -615,7 +631,7 @@ def colocalize_objects_3d(
     assigned_cids: Set[int] = set()
     next_pure_lipid_id = 1
     next_lipo_lipid_id = 1
-    next_pure_lipo_id  = 1
+    next_pure_lipo_id = 1
 
     # Pass 1: multi-pair rule
     for aid, pairs in af_to_cids.items():
@@ -624,7 +640,9 @@ def colocalize_objects_3d(
         total_overlap = sum(ov for _, ov in pairs)
         n_touching = len(pairs)
         size_af = int(af_sizes[aid])
-        if (n_touching >= af_multi_min_count) or (size_af > 0 and (total_overlap / size_af) >= af_cover_frac):
+        if (n_touching >= af_multi_min_count) or (
+            size_af > 0 and (total_overlap / size_af) >= af_cover_frac
+        ):
             for cid, _ in pairs:
                 if cid in assigned_cids:
                     continue
@@ -637,7 +655,7 @@ def colocalize_objects_3d(
     for cid in range(1, max_cid + 1):
         if cid in assigned_cids:
             continue
-        cid_mask = (cars_labels == cid)
+        cid_mask = cars_labels == cid
         if not np.any(cid_mask):
             continue
         size_lipid = int(cars_sizes[cid])
@@ -666,7 +684,7 @@ def colocalize_objects_3d(
     for aid in range(1, max_aid + 1):
         if aid in consumed_af:
             continue
-        aid_mask = (af_labels == aid)
+        aid_mask = af_labels == aid
         if np.any(aid_mask):
             labeled_pure_lipo[aid_mask] = next_pure_lipo_id
             next_pure_lipo_id += 1

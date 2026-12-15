@@ -28,6 +28,7 @@ How to use in Spyder
 
 Dependencies: pandas, numpy, matplotlib, openpyxl
 """
+
 from __future__ import annotations
 
 import os
@@ -43,7 +44,9 @@ from typing import Optional, List
 # Path to the consolidated CSV from run_postclassify.py
 CSV_PATH = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\Hyperspectral_Classification_Summary.csv"
 # Output directory for stacked figures and the Excel summary
-OUTPUT_DIR = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\Figures\Classification_Plots"
+OUTPUT_DIR = (
+    r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\Figures\Classification_Plots"
+)
 # SECOND output directory for the **non-stacked** metric plots
 OUTPUT_DIR_METRICS = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\Figures\Classification_Plots_Isolated"
 # Name of the tidy Excel file with the percentages used to draw the bars
@@ -59,9 +62,9 @@ FILL_COLORS = EDGE_COLORS.copy()
 # Segment (stack) fill colors for the 4 classification buckets
 SEG_COLORS = {
     "myelin_like": "#4C72B0",  # blue
-    "TG_unsat":    "#55A868",  # green
-    "TG_sat":      "#C44E52",  # red
-    "unknown":     "#8172B2",  # purple-gray
+    "TG_unsat": "#55A868",  # green
+    "TG_sat": "#C44E52",  # red
+    "unknown": "#8172B2",  # purple-gray
 }
 
 # Fonts / sizes similar to the sample image
@@ -75,6 +78,7 @@ DPI = 150
 # -------------------------
 # Helper functions
 # -------------------------
+
 
 def _get_col(df: pd.DataFrame, name_like: str) -> Optional[str]:
     """Case-insensitive column finder with underscore/space tolerance."""
@@ -116,7 +120,7 @@ def _extract_donor_token(source_val: object) -> str:
     Extract a donor code from the source_file string.
 
     Donor is encoded in the *path*, e.g.:
-        AD3a\Hyperspectral_Results_AD33_AstrocyteSpectrumCH.xlsx
+        AD3a\\Hyperspectral_Results_AD33_AstrocyteSpectrumCH.xlsx
     where we want "AD3a".
 
     Heuristic:
@@ -222,9 +226,12 @@ def _object_type_mask(row: pd.Series, name: str) -> bool:
 # Core computation
 # -------------------------
 
+
 def compute_percentages(df: pd.DataFrame) -> pd.DataFrame:
     """Return tidy table of percentages for stacked bar plots."""
-    col_marker = _get_col(df, "Cell Marker") or _get_col(df, "Cell_Marker") or _get_col(df, "CellMarker")
+    col_marker = (
+        _get_col(df, "Cell Marker") or _get_col(df, "Cell_Marker") or _get_col(df, "CellMarker")
+    )
     col_category = _get_col(df, "Category")
     col_lamp2 = _get_col(df, "LAMP2_Coloc") or _get_col(df, "LAMP2")
     col_label = _get_col(df, "class_label") or _get_col(df, "Class") or _get_col(df, "label")
@@ -273,7 +280,9 @@ def compute_percentages_by_donor(df: pd.DataFrame) -> pd.DataFrame:
     donor_code_from_source_file is parsed as the first chunk of the basename
     before '_' / space / '-', e.g. source_file ".../AD3a_region1.nd2" -> "AD3a".
     """
-    col_marker = _get_col(df, "Cell Marker") or _get_col(df, "Cell_Marker") or _get_col(df, "CellMarker")
+    col_marker = (
+        _get_col(df, "Cell Marker") or _get_col(df, "Cell_Marker") or _get_col(df, "CellMarker")
+    )
     col_category = _get_col(df, "Category")
     col_lamp2 = _get_col(df, "LAMP2_Coloc") or _get_col(df, "LAMP2")
     col_label = _get_col(df, "class_label") or _get_col(df, "Class") or _get_col(df, "label")
@@ -340,8 +349,8 @@ def compute_percentages_by_donor(df: pd.DataFrame) -> pd.DataFrame:
                 row = {
                     "cell_type": cell,
                     "object_type": obj,
-                    "donor": donor_token,          # label on the x-axis ("AD3a")
-                    "clinicogenotype": geno,       # e.g. "AD33"
+                    "donor": donor_token,  # label on the x-axis ("AD3a")
+                    "clinicogenotype": geno,  # e.g. "AD33"
                     "N": n,
                 }
                 row.update(perc)
@@ -369,8 +378,8 @@ def compute_metric_tables(plot_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataF
     myelin.rename(columns={"myelin_like": "myelin_like_pct"}, inplace=True)
 
     # TG unsaturation rate table
-    denom = (df.get("TG_unsat", 0) + df.get("TG_sat", 0))
-    with np.errstate(divide='ignore', invalid='ignore'):
+    denom = df.get("TG_unsat", 0) + df.get("TG_sat", 0)
+    with np.errstate(divide="ignore", invalid="ignore"):
         rate = np.where(denom > 0, 100.0 * df.get("TG_unsat", 0) / denom, np.nan)
     tg_rate = df[base_cols].copy()
     tg_rate["tg_unsat_rate_pct"] = rate
@@ -382,18 +391,21 @@ def compute_metric_tables(plot_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataF
 # Plotting
 # -------------------------
 
+
 def make_stacked_plots(plot_df: pd.DataFrame, out_dir: str) -> List[str]:
     os.makedirs(out_dir, exist_ok=True)
 
     # Matplotlib style
-    plt.rcParams.update({
-        "figure.dpi": DPI,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.labelsize": AX_LABELSIZE,
-        "xtick.labelsize": TICK_LABELSIZE,
-        "ytick.labelsize": TICK_LABELSIZE,
-    })
+    plt.rcParams.update(
+        {
+            "figure.dpi": DPI,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.labelsize": AX_LABELSIZE,
+            "xtick.labelsize": TICK_LABELSIZE,
+            "ytick.labelsize": TICK_LABELSIZE,
+        }
+    )
 
     object_types = ["LAMP2+", "Lipid", "Lipofuscin", "Lipidated Lipofuscin"]
     cell_types = ["Microglia (IBA1)", "Astrocytes (GFAP)", "Neurons (TUJ)", "Extracellular"]
@@ -441,7 +453,7 @@ def make_stacked_plots(plot_df: pd.DataFrame, out_dir: str) -> List[str]:
             )
             ax.grid(axis="y", linestyle=":", linewidth=0.7, alpha=0.6)
 
-            fname = f"{cell.replace(' ','_').replace('(','').replace(')','')}_{obj.replace(' ','_')}_stacked.png"
+            fname = f"{cell.replace(' ', '_').replace('(', '').replace(')', '')}_{obj.replace(' ', '_')}_stacked.png"
             fpath = os.path.join(out_dir, fname)
             plt.tight_layout()
             plt.savefig(fpath, bbox_inches="tight")
@@ -451,17 +463,21 @@ def make_stacked_plots(plot_df: pd.DataFrame, out_dir: str) -> List[str]:
     return saved
 
 
-def make_metric_bars(metric_df: pd.DataFrame, metric_col: str, ylabel: str, title_suffix: str, out_dir: str) -> List[str]:
+def make_metric_bars(
+    metric_df: pd.DataFrame, metric_col: str, ylabel: str, title_suffix: str, out_dir: str
+) -> List[str]:
     os.makedirs(out_dir, exist_ok=True)
 
-    plt.rcParams.update({
-        "figure.dpi": DPI,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.labelsize": AX_LABELSIZE,
-        "xtick.labelsize": TICK_LABELSIZE,
-        "ytick.labelsize": TICK_LABELSIZE,
-    })
+    plt.rcParams.update(
+        {
+            "figure.dpi": DPI,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.labelsize": AX_LABELSIZE,
+            "xtick.labelsize": TICK_LABELSIZE,
+            "ytick.labelsize": TICK_LABELSIZE,
+        }
+    )
 
     object_types = ["LAMP2+", "Lipid", "Lipofuscin", "Lipidated Lipofuscin"]
     cell_types = ["Microglia (IBA1)", "Astrocytes (GFAP)", "Neurons (TUJ)", "Extracellular"]
@@ -480,10 +496,12 @@ def make_metric_bars(metric_df: pd.DataFrame, metric_col: str, ylabel: str, titl
 
             # Bars filled with clinicogenotype colors (not stacked)
             ax.bar(
-                x, vals, BAR_WIDTH,
+                x,
+                vals,
+                BAR_WIDTH,
                 edgecolor=[EDGE_COLORS[g] for g in geno_order],
                 color=[FILL_COLORS[g] for g in geno_order],
-                linewidth=2
+                linewidth=2,
             )
 
             ax.set_xticks(x)
@@ -494,8 +512,8 @@ def make_metric_bars(metric_df: pd.DataFrame, metric_col: str, ylabel: str, titl
             ax.grid(axis="y", linestyle=":", linewidth=0.7, alpha=0.6)
 
             # Save
-            obj_tag = obj.replace(' ', '_')
-            cell_tag = cell.replace(' ', '_').replace('(', '').replace(')', '')
+            obj_tag = obj.replace(" ", "_")
+            cell_tag = cell.replace(" ", "_").replace("(", "").replace(")", "")
             fname = f"{cell_tag}_{obj_tag}_{metric_col}.png"
             fpath = os.path.join(out_dir, fname)
             plt.tight_layout()
@@ -510,14 +528,16 @@ def make_stacked_plots_by_donor(plot_df: pd.DataFrame, out_dir: str) -> List[str
     """Stacked bars per donor (x-axis = donor, stacks = classification buckets)."""
     os.makedirs(out_dir, exist_ok=True)
 
-    plt.rcParams.update({
-        "figure.dpi": DPI,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.labelsize": AX_LABELSIZE,
-        "xtick.labelsize": TICK_LABELSIZE,
-        "ytick.labelsize": TICK_LABELSIZE,
-    })
+    plt.rcParams.update(
+        {
+            "figure.dpi": DPI,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.labelsize": AX_LABELSIZE,
+            "xtick.labelsize": TICK_LABELSIZE,
+            "ytick.labelsize": TICK_LABELSIZE,
+        }
+    )
 
     object_types = ["LAMP2+", "Lipid", "Lipofuscin", "Lipidated Lipofuscin"]
     cell_types = ["Microglia (IBA1)", "Astrocytes (GFAP)", "Neurons (TUJ)", "Extracellular"]
@@ -586,23 +606,21 @@ def make_stacked_plots_by_donor(plot_df: pd.DataFrame, out_dir: str) -> List[str
 
 
 def make_metric_bars_by_donor(
-    metric_df: pd.DataFrame,
-    metric_col: str,
-    ylabel: str,
-    title_suffix: str,
-    out_dir: str
+    metric_df: pd.DataFrame, metric_col: str, ylabel: str, title_suffix: str, out_dir: str
 ) -> List[str]:
     """Non-stacked metric bars per donor (x-axis = donor, bar color = clinicogenotype)."""
     os.makedirs(out_dir, exist_ok=True)
 
-    plt.rcParams.update({
-        "figure.dpi": DPI,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.labelsize": AX_LABELSIZE,
-        "xtick.labelsize": TICK_LABELSIZE,
-        "ytick.labelsize": TICK_LABELSIZE,
-    })
+    plt.rcParams.update(
+        {
+            "figure.dpi": DPI,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.labelsize": AX_LABELSIZE,
+            "xtick.labelsize": TICK_LABELSIZE,
+            "ytick.labelsize": TICK_LABELSIZE,
+        }
+    )
 
     object_types = ["LAMP2+", "Lipid", "Lipofuscin", "Lipidated Lipofuscin"]
     cell_types = ["Microglia (IBA1)", "Astrocytes (GFAP)", "Neurons (TUJ)", "Extracellular"]
@@ -627,7 +645,9 @@ def make_metric_bars_by_donor(
             fig = plt.figure(figsize=FIGSIZE)
             ax = plt.gca()
             ax.bar(
-                x, vals, BAR_WIDTH,
+                x,
+                vals,
+                BAR_WIDTH,
                 edgecolor=edgecolors,
                 color=facecolors,
                 linewidth=2,
@@ -655,6 +675,7 @@ def make_metric_bars_by_donor(
 # -------------------------
 # Main
 # -------------------------
+
 
 def run() -> None:
     if not os.path.isfile(CSV_PATH):
@@ -704,7 +725,12 @@ def run() -> None:
         title_suffix="TG Unsaturation Rate",
         out_dir=OUTPUT_DIR_METRICS,
     )
-    print("[make_stacked_bars] Saved", len(saved_myelin) + len(saved_tg), "metric plots in:", OUTPUT_DIR_METRICS)
+    print(
+        "[make_stacked_bars] Saved",
+        len(saved_myelin) + len(saved_tg),
+        "metric plots in:",
+        OUTPUT_DIR_METRICS,
+    )
 
 
 def run_by_donor() -> None:
@@ -756,7 +782,12 @@ def run_by_donor() -> None:
         title_suffix="TG Unsaturation Rate",
         out_dir=out_dir_metrics,
     )
-    print("[make_stacked_bars/by_donor] Saved", len(saved_myelin) + len(saved_tg), "metric plots in:", out_dir_metrics)
+    print(
+        "[make_stacked_bars/by_donor] Saved",
+        len(saved_myelin) + len(saved_tg),
+        "metric plots in:",
+        out_dir_metrics,
+    )
 
 
 if __name__ == "__main__":

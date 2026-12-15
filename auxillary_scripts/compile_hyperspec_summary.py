@@ -30,12 +30,14 @@ import pandas as pd
 
 try:
     import matplotlib.pyplot as _plt  # type: ignore
+
     plt: Optional[Any] = _plt  # treat pyplot as Any for mypy-friendly calls
 except Exception:
     plt = None
 
 try:
     from scipy.stats import chi2_contingency as _chi2  # type: ignore
+
     chi2_contingency: Optional[Callable[[np.ndarray], Tuple[Any, Any, Any, Any]]] = _chi2
 except Exception:
     chi2_contingency = None
@@ -48,12 +50,15 @@ DEFAULT_CONDITION = "Unknown"
 # --- Optional convenience for running in Spyder without typing args ---
 if __name__ == "__main__":
     import sys
+
     if len(sys.argv) == 1:  # no CLI args
         # EDIT THESE TWO LINES:
         sys.argv += [
-            "--data-root", r"D:\OneDrive - Stanford\Research Documents\AD Project\2025",
-            "--out", r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\Summary",
-            "--make-plots",           # uncomment if you want plots
+            "--data-root",
+            r"D:\OneDrive - Stanford\Research Documents\AD Project\2025",
+            "--out",
+            r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\Summary",
+            "--make-plots",  # uncomment if you want plots
             # "--dry-run",              # uncomment to preview files
         ]
 
@@ -86,9 +91,31 @@ def infer_condition_from_path(path_like: str | Path) -> str:
 
 
 COL_ALIASES: Dict[str, List[str]] = {
-    "droplet_id": ["DropletID", "Lipid ID", "droplet_id", "object_id", "id", "dropletid", "lipidid"],
-    "location": ["Location", "location", "compartment", "intra_extra", "intracellular_extracellular"],
-    "cell_type": ["Cell Marker", "cell marker", "cell_type", "cell", "marker", "cell_marker", "celltype"],
+    "droplet_id": [
+        "DropletID",
+        "Lipid ID",
+        "droplet_id",
+        "object_id",
+        "id",
+        "dropletid",
+        "lipidid",
+    ],
+    "location": [
+        "Location",
+        "location",
+        "compartment",
+        "intra_extra",
+        "intracellular_extracellular",
+    ],
+    "cell_type": [
+        "Cell Marker",
+        "cell marker",
+        "cell_type",
+        "cell",
+        "marker",
+        "cell_marker",
+        "celltype",
+    ],
     "lamp2": [
         "LAMP2_Coloc",
         "LAMP2 Coloc",
@@ -101,7 +128,14 @@ COL_ALIASES: Dict[str, List[str]] = {
         "lamp2 coloc",
         "lamp2_coloc.",
     ],
-    "classification": ["class_label", "classification", "class", "label", "final_class", "droplet_class"],
+    "classification": [
+        "class_label",
+        "classification",
+        "class",
+        "label",
+        "final_class",
+        "droplet_class",
+    ],
 }
 
 TRUE_TOKENS: set[str] = {"1", "true", "t", "yes", "y", "coloc", "colocalized", "colocalised"}
@@ -197,9 +231,7 @@ def _merge_meta(base: pd.DataFrame, meta: Optional[pd.DataFrame]) -> pd.DataFram
         merged["cell_type"] = merged["_meta_cell_type"]
 
     if "lamp2" in merged.columns and "_meta_lamp2" in merged.columns:
-        merged["lamp2"] = merged["lamp2"].combine_first(
-            merged["_meta_lamp2"].map(normalize_lamp2)
-        )
+        merged["lamp2"] = merged["lamp2"].combine_first(merged["_meta_lamp2"].map(normalize_lamp2))
     elif "_meta_lamp2" in merged.columns:
         merged["lamp2"] = merged["_meta_lamp2"].map(normalize_lamp2)
 
@@ -409,7 +441,9 @@ def main() -> None:
         "--make-plots", action="store_true", help="If set, save basic bar charts (matplotlib)."
     )
     ap.add_argument(
-        "--dry-run", action="store_true", help="If set, print which files would be processed and exit."
+        "--dry-run",
+        action="store_true",
+        help="If set, print which files would be processed and exit.",
     )
     args = ap.parse_args()
 

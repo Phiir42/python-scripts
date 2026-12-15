@@ -1,0 +1,15 @@
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4"]
+# E402: several scripts deliberately import after adjusting sys.path.
+# E501: long lines are left to the formatter; a few long strings and paths remain.
+ignore = ["E402", "E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["lipid_analysis"]
+
+[tool.ruff.format]
+quote-style = "double"
