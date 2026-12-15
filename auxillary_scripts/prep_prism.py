@@ -12,10 +12,10 @@ Creates / replaces the following worksheets:
 """
 
 import pathlib
+from pathlib import Path
+
 import pandas as pd
 from openpyxl import load_workbook
-from typing import Optional
-from pathlib import Path
 
 # ── USER SETTINGS ─────────────────────────────────────────────────────────────
 INPUT_FILE = r"D:\OneDrive - Stanford\Research Documents\AD Project\2025\AD Lipid Statistics.xlsx"  # ← edit to your aggregated file
@@ -357,7 +357,7 @@ def _write_df_simple(ws, df: pd.DataFrame):
             ws.cell(row=r, column=c, value=val)
 
 
-def _as_path(p: Optional[str]) -> Path:
+def _as_path(p: str | None) -> Path:
     if p is None:
         raise ValueError("Expected a file path, got None (did you cancel the file chooser?)")
     return Path(p)

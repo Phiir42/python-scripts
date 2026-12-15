@@ -24,27 +24,26 @@ Run tips
 - Requires: nd2reader, numpy, pandas, scikit-image, matplotlib, openpyxl (for xlsx).
 """
 
-import os
 import logging
+import os
 from dataclasses import dataclass
-from typing import Dict, List, Tuple, Optional
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 from nd2reader import ND2Reader
-from skimage.measure import label, regionprops
+from skimage import morphology
 from skimage.exposure import rescale_intensity
 from skimage.filters import gaussian
 from skimage.io import imsave
-from skimage import morphology
+from skimage.measure import label, regionprops
 
 # --- Reuse existing pipeline modules (relative imports assume same package) ---
 from lipid_analysis.config_utils import load_config
-from lipid_analysis.segmentation import process_fluorescence_channel
-from lipid_analysis.reference import _get_pixel_size_microns
-from lipid_analysis.io_utils import ensure_subdirectory
 from lipid_analysis.imaging import composite_fluorescence
+from lipid_analysis.io_utils import ensure_subdirectory
+from lipid_analysis.reference import _get_pixel_size_microns
+from lipid_analysis.segmentation import process_fluorescence_channel
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -56,12 +55,12 @@ logger.setLevel(logging.INFO)
 TISSUE_INTENSITY_MIN: float = 200.0
 
 # Cortical layer widths in microns: [L1, L2, L3, L4, L5, L6]
-LAYER_WIDTHS_UM: List[float] = [200, 350, 750, 350, 850, 750]
+LAYER_WIDTHS_UM: list[float] = [200, 350, 750, 350, 850, 750]
 
 # Layer-specific TUJ segmentation overrides (keys: 1..6 for L1..L6)
 # These override DEFAULT_SEGMENT_KW ⟶ PER_MARKER_SEG_KW("TUJ") ⟶ per-layer below.
 # Tune just L1–L4 where superficial overmerge occurs.
-LAYER_SEGMENT_OVERRIDES_TUJ: Dict[int, Dict[str, object]] = {
+LAYER_SEGMENT_OVERRIDES_TUJ: dict[int, dict[str, object]] = {
     1: dict(offset=0.55, closing_radius=1, gaussian_sigma=0.40, fill_holes=False, min_size=180),
     2: dict(offset=0.55, closing_radius=1, gaussian_sigma=0.40, fill_holes=False, min_size=180),
     3: dict(offset=0.45, closing_radius=1, gaussian_sigma=0.45, fill_holes=False, min_size=180),
@@ -73,7 +72,7 @@ LAYER_SEGMENT_OVERRIDES_TUJ: Dict[int, Dict[str, object]] = {
 LARGEAREA_TOKEN: str = "LargeArea"
 
 # Default segmentation knobs (scaled for 40×; adjust as needed)
-DEFAULT_SEGMENT_KW: Dict[str, float | int | bool | str] = dict(
+DEFAULT_SEGMENT_KW: dict[str, float | int | bool | str] = dict(
     cell_size=1600,
     min_size=150,
     closing_radius=5,
@@ -109,7 +108,7 @@ def _is_noncell_marker(name: str) -> bool:
 
 # Optional per-marker segmentation overrides (fine-tuning per cell type)
 # Any keys here will override DEFAULT_SEGMENT_KW for that specific marker.
-PER_MARKER_SEG_KW: Dict[str, Dict[str, object]] = {
+PER_MARKER_SEG_KW: dict[str, dict[str, object]] = {
     # Examples (tune as you like):
     "IBA1": {"threshold_method": "local", "offset": 0.5, "min_size": 150, "cell_size": 1600},
     "GFAP": {"threshold_method": "local", "offset": 0.5, "min_size": 150, "cell_size": 1600},
@@ -136,11 +135,11 @@ class ImageAxis:
 
 def _debug_show_mips(
     sum_img: np.ndarray,
-    imgs: Dict[str, np.ndarray],
+    imgs: dict[str, np.ndarray],
     title_stub: str = "",
-    save_dir: Optional[str] = None,
+    save_dir: str | None = None,
     show: bool = True,
-) -> Optional[str]:
+) -> str | None:
     """Show the sum/max MIP, per-channel MIPs, and histogram (Spyder-friendly).
     If save_dir is provided, also save a PNG and return the path.
     """
@@ -199,16 +198,16 @@ def _save_fullres_overlay_rgba(
     base_mip: np.ndarray,
     mask: np.ndarray,
     out_png: str,
-    out_tif: Optional[str] = None,
+    out_tif: str | None = None,
     alpha: float = 0.5,
 ) -> None:
     """
     Write a full-resolution overlay: the grayscale MIP under a partially
     transparent RED mask. No matplotlib; saved at native array size.
     """
+    import numpy as np
     from skimage.exposure import rescale_intensity
     from skimage.io import imsave
-    import numpy as np
 
     # 1) Display-scale the MIP to [0, 255] uint8 (ImageJ-friendly)
     disp = rescale_intensity(base_mip, in_range="image", out_range=(0.0, 1.0)).astype(np.float32)
@@ -245,7 +244,7 @@ def _save_fullres_overlay_rgba(
             imsave(out_tif, over_rgb, check_contrast=False)
 
 
-def find_largearea_nd2s(data_dir: str) -> List[str]:
+def find_largearea_nd2s(data_dir: str) -> list[str]:
     if not os.path.isdir(data_dir):
         return []
     files = [f for f in os.listdir(data_dir) if f.lower().endswith(".nd2")]
@@ -289,7 +288,7 @@ def _read_marker_mip(nd2, c_index: int) -> np.ndarray:
         raise RuntimeError(f"Axis-less ND2 fallback failed: {e}")
 
 
-def _build_tissue_mask(sum_image: np.ndarray, _segkw: Dict[str, object]) -> np.ndarray:
+def _build_tissue_mask(sum_image: np.ndarray, _segkw: dict[str, object]) -> np.ndarray:
     """Tissue mask used for BOTH edge detection and counting:
     mask[y,x] = 1 if composite MIP intensity >= 20, else 0.
     """
@@ -389,7 +388,7 @@ def _infer_superficial_axis(sum_image: np.ndarray) -> ImageAxis:
     return ImageAxis(side=side, depth_px=depth_px, start_px=start_px)
 
 
-def _segment_cells_2d(img2d: np.ndarray, segkw: Dict[str, object]) -> np.ndarray:
+def _segment_cells_2d(img2d: np.ndarray, segkw: dict[str, object]) -> np.ndarray:
     return process_fluorescence_channel(
         img2d,
         cell_size=int(segkw["cell_size"]),
@@ -407,8 +406,8 @@ def _segment_cells_2d(img2d: np.ndarray, segkw: Dict[str, object]) -> np.ndarray
 
 
 def _assign_layers_by_centroid(
-    mask: np.ndarray, depth_um: np.ndarray, layer_widths_um: List[float]
-) -> Tuple[pd.Series, pd.Series]:
+    mask: np.ndarray, depth_um: np.ndarray, layer_widths_um: list[float]
+) -> tuple[pd.Series, pd.Series]:
     """Return (layer_idx, region_label) per connected component.
     layer_idx: 1..N for cortical layers, N+1 for WM; 0 for undefined (shouldn’t occur).
     region_label: "L1".."L6" or "WM".
@@ -416,8 +415,8 @@ def _assign_layers_by_centroid(
     labs = label(mask, connectivity=1)
     boundaries = np.cumsum(np.asarray(layer_widths_um, dtype=float))
     n_layer = len(layer_widths_um)
-    lyr_out: Dict[int, int] = {}
-    reg_out: Dict[int, str] = {}
+    lyr_out: dict[int, int] = {}
+    reg_out: dict[int, str] = {}
     for r in regionprops(labs):
         cy, cx = map(int, np.round(r.centroid))
         cy = np.clip(cy, 0, depth_um.shape[0] - 1)
@@ -434,7 +433,7 @@ def _assign_layers_by_centroid(
     return pd.Series(lyr_out, name="Layer"), pd.Series(reg_out, name="Region")
 
 
-def _layer_index_map(depth_um: np.ndarray, layer_widths_um: List[float]) -> np.ndarray:
+def _layer_index_map(depth_um: np.ndarray, layer_widths_um: list[float]) -> np.ndarray:
     boundaries = np.cumsum(np.asarray(layer_widths_um, dtype=float))
     return (np.searchsorted(boundaries, depth_um, side="right") + 1).astype(np.int16, copy=False)
 
@@ -446,8 +445,8 @@ def _save_debug_overlays(
     tissue_mask: np.ndarray,
     axis: ImageAxis,
     px_um: float,
-    layer_widths_um: List[float],
-) -> Tuple[str, str]:
+    layer_widths_um: list[float],
+) -> tuple[str, str]:
     """Save two overlays:
     (1) Tissue & superficial side arrow; (2) Layer boundary lines on composite.
     Returns (path1, path2).
@@ -570,7 +569,7 @@ def _save_debug_overlays(
 # ----------------------------
 
 
-def analyze_largearea_nd2(nd2_path: str, config: dict) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def analyze_largearea_nd2(nd2_path: str, config: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Analyze one ND2 large-area scan.
 
     Returns
@@ -583,7 +582,7 @@ def analyze_largearea_nd2(nd2_path: str, config: dict) -> Tuple[pd.DataFrame, pd
     base_segkw = dict(DEFAULT_SEGMENT_KW)
 
     # Resolve channel_map: use all fluorescence channels with non-None indices
-    ch_map: Dict[str, Optional[int]] = dict(config.get("channel_map", {}))
+    ch_map: dict[str, int | None] = dict(config.get("channel_map", {}))
     usable = {m: int(ci) for m, ci in ch_map.items() if ci is not None}
 
     # NEW: choose all usable channels EXCEPT the excluded/non-cell ones
@@ -606,7 +605,7 @@ def analyze_largearea_nd2(nd2_path: str, config: dict) -> Tuple[pd.DataFrame, pd
     with ND2Reader(nd2_path) as nd2:
         px_um = _get_pixel_size_microns(nd2)
         # Build per-marker MIPs and composite
-        imgs: Dict[str, np.ndarray] = {}
+        imgs: dict[str, np.ndarray] = {}
         for marker, ci in usable.items():
             try:
                 imgs[marker] = _read_marker_mip(nd2, ci)
@@ -679,7 +678,7 @@ def analyze_largearea_nd2(nd2_path: str, config: dict) -> Tuple[pd.DataFrame, pd
     layer_idx_map = _layer_index_map(depth_um, LAYER_WIDTHS_UM)
 
     # Per-marker segmentation & object extraction restricted to tissue
-    rows: List[dict] = []
+    rows: list[dict] = []
     for marker in cell_markers:
         img = imgs[marker]
 
@@ -866,7 +865,7 @@ def analyze_largearea_nd2(nd2_path: str, config: dict) -> Tuple[pd.DataFrame, pd
 
 def run_batch(
     config_py: str,
-    data_dir: Optional[str] = None,
+    data_dir: str | None = None,
     out_name: str = "LargeArea_Counts.xlsx",
 ) -> tuple[str, int, int]:
     """
@@ -885,10 +884,10 @@ def run_batch(
     if not files:
         raise FileNotFoundError(f"No ND2 files with token '{LARGEAREA_TOKEN}' in {base_dir}")
 
-    all_counts: List[pd.DataFrame] = []
-    all_objects: List[pd.DataFrame] = []
-    failed: List[tuple[str, str]] = []  # (filename, error)
-    succeeded: List[str] = []
+    all_counts: list[pd.DataFrame] = []
+    all_objects: list[pd.DataFrame] = []
+    failed: list[tuple[str, str]] = []  # (filename, error)
+    succeeded: list[str] = []
 
     import gc
 

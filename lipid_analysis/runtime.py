@@ -13,8 +13,8 @@ from __future__ import annotations
 import io
 import logging
 import traceback
+from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdout
-from typing import Iterator, Optional
 
 import matplotlib.pyplot as plt
 
@@ -44,9 +44,9 @@ def capture_logs_on_failure(label: str, enabled: bool = True) -> Iterator[None]:
         return
 
     buf = io.StringIO()
-    err: Optional[BaseException] = None
-    tb_text: Optional[str] = None
-    captured: Optional[str] = None
+    err: BaseException | None = None
+    tb_text: str | None = None
+    captured: str | None = None
 
     # Preserve interactive state and show()
     was_interactive = plt.isinteractive()

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional, Tuple, Set
+from typing import Any
 
 import cv2
 import matplotlib.pyplot as plt
@@ -20,15 +20,15 @@ from .config_utils import resolve_marker_name
 from .constants import CARS_CH, LOG_LEVEL, PEAKFIT_DEBUG, VERBOSE
 from .debug_utils import save_alignment_triptych
 from .filters import apply_east_shadows_filter
+from .peakfit import _plot_peak_fit_debug, fit_cars_peaks
 from .segmentation import find_foci, process_fluorescence_channel
-from .peakfit import fit_cars_peaks, _plot_peak_fit_debug
 
 logger = logging.getLogger(__name__)
 logger.setLevel(LOG_LEVEL)
 
 # This is intentionally set from the CLI before calling module functions.
 # e.g. in cli.py:  import lipid_analysis.hyperspec as hyperspec; hyperspec.config = config
-config: Optional[Dict[str, Any]] = None
+config: dict[str, Any] | None = None
 
 
 # --- Glitch repair helpers ----------------------------------------------------
@@ -85,7 +85,7 @@ def _colocalize_objects(
     *,
     af_multi_min_count: int = 3,
     af_cover_frac: float = 0.25,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Return labeled masks (pure_lipid, lipid+lipofuscin, pure_lipofuscin)
     using object-level colocalization with voxel-overlap >= min_overlap.
@@ -115,7 +115,7 @@ def _colocalize_objects(
     af_sizes = np.bincount(af_labels.ravel(), minlength=max_aid + 1)
 
     # Build AF -> list of (cid, overlap) for cid that touch this AF with >= min_overlap
-    af_to_cids: Dict[int, List[Tuple[int, int]]] = {aid: [] for aid in range(1, max_aid + 1)}
+    af_to_cids: dict[int, list[tuple[int, int]]] = {aid: [] for aid in range(1, max_aid + 1)}
     for cid in range(1, max_cid + 1):
         cid_mask = cars_labels == cid
         if not cid_mask.any():
@@ -128,12 +128,12 @@ def _colocalize_objects(
         for aid in np.nonzero(counts >= int(min_overlap))[0]:
             af_to_cids[int(aid)].append((cid, int(counts[int(aid)])))
 
-    consumed_af: Set[int] = set()
+    consumed_af: set[int] = set()
     next_pure_lipid_id = 1
     next_lipo_lipid_id = 1
     next_pure_lipo_id = 1
 
-    assigned_cids: Set[int] = set()
+    assigned_cids: set[int] = set()
 
     # Pass 1: multi-pair rule for merged AF objects
     for aid, pairs in af_to_cids.items():
@@ -198,7 +198,7 @@ def _colocalize_objects(
 
 def _save_labeled_mask_images(
     labeled_mask: np.ndarray, base_gray: np.ndarray, out_dir: str
-) -> tuple[Optional[str], Optional[str]]:
+) -> tuple[str | None, str | None]:
     """
     Save three images into `out_dir`:
       (1) Hyperspec_LabeledObjects.png — color-by-label with numeric IDs
@@ -286,9 +286,9 @@ def _save_labeled_mask_images(
 
 
 def save_batch_peak_summary(
-    peak_df: Optional[pd.DataFrame],
+    peak_df: pd.DataFrame | None,
     lipid_df_norm: pd.DataFrame,
-    wavenumbers: List[float],
+    wavenumbers: list[float],
     out_png_path: str,
 ) -> None:
     """Create and save a 2×2 summary figure for one hyperspectral batch."""
@@ -409,7 +409,7 @@ def visualize_hyperspectral_mask_overlay(cars_image: np.ndarray, lipid_mask: np.
     plt.close(fig)
 
 
-def infer_hyperspectral_mapping(spectrum_folder: str, cfg: Dict[str, Any]) -> Dict[str, str]:
+def infer_hyperspectral_mapping(spectrum_folder: str, cfg: dict[str, Any]) -> dict[str, str]:
     """
     Infer {cars_nd2, fluor_nd2, cell_marker} for a hyperspectral folder using
     folder-name tokens and actual files present in cfg['paths']['data_directory'].
@@ -419,7 +419,7 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: Dict[str, Any]) -> Di
     folder_base = os.path.basename(spectrum_folder)
 
     # Extract sample token from folder name (e.g., AD44, AD33, CTRL/HC)
-    sample_token: Optional[str] = None
+    sample_token: str | None = None
     try:
         m = re.search(r"\b(AD\d{2}|CTRL|CONTROL|HC)\b", folder_base, flags=re.IGNORECASE)
         if m:
@@ -436,7 +436,7 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: Dict[str, Any]) -> Di
     mag_kw = cfg["file_keywords"]["magnification_keyword"]
 
     # 1) Match token
-    matched: Optional[Tuple[str, str, List[str]]] = None
+    matched: tuple[str, str, list[str]] | None = None
     for token, spec in folder_map.items():
         if token in name_l:
             matched = (token, spec["label"], list(spec["markers"]))
@@ -450,7 +450,7 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: Dict[str, Any]) -> Di
 
     # 2) Prefix hint from ND2 inside the spectrum folder
     nd2_inside = [f for f in os.listdir(spectrum_folder) if f.lower().endswith(".nd2")]
-    inferred_prefixes: List[str] = []
+    inferred_prefixes: list[str] = []
     for f in nd2_inside:
         try:
             meta = parse_nd2_filename(f, cfg)
@@ -458,13 +458,13 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: Dict[str, Any]) -> Di
                 inferred_prefixes.append(meta["prefix"])
         except Exception:
             pass
-    prefix_hint: Optional[str] = None
+    prefix_hint: str | None = None
     if inferred_prefixes:
         from collections import Counter
 
         prefix_hint = Counter(inferred_prefixes).most_common(1)[0][0]
 
-    def stacks_label_matches(meta_label: Optional[str], target_label: str) -> bool:
+    def stacks_label_matches(meta_label: str | None, target_label: str) -> bool:
         """Treat empty/None label as wildcard."""
         return (meta_label is None) or (meta_label == "") or (meta_label == target_label)
 
@@ -483,8 +483,8 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: Dict[str, Any]) -> Di
 
     # 3) Scan main data directory for ND2s with the right stacks label
     data_dir = cfg["paths"]["data_directory"]
-    cars_candidates: List[Tuple[str, Dict[str, Any]]] = []
-    fluor_candidates: List[Tuple[str, Dict[str, Any]]] = []
+    cars_candidates: list[tuple[str, dict[str, Any]]] = []
+    fluor_candidates: list[tuple[str, dict[str, Any]]] = []
     for item in os.listdir(data_dir):
         if not item.lower().endswith(".nd2"):
             continue
@@ -525,8 +525,8 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: Dict[str, Any]) -> Di
 
     # Prefer candidates whose names/prefixes contain the sample token (e.g., AD44)
     def _filter_by_sample_token(
-        cands: List[Tuple[str, Dict[str, Any]]],
-    ) -> List[Tuple[str, Dict[str, Any]]]:
+        cands: list[tuple[str, dict[str, Any]]],
+    ) -> list[tuple[str, dict[str, Any]]]:
         if not sample_token:
             return cands
         filtered = []
@@ -543,7 +543,7 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: Dict[str, Any]) -> Di
     # Optional strict mode: require token match if enabled
     if cfg.get("strict_sample_match", False) and sample_token:
 
-        def _has_token(cands: List[Tuple[str, Dict[str, Any]]]) -> bool:
+        def _has_token(cands: list[tuple[str, dict[str, Any]]]) -> bool:
             for n, m in cands:
                 name_u = n.upper()
                 pref_u = str(m.get("prefix") or "").upper()
@@ -557,7 +557,7 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: Dict[str, Any]) -> Di
             )
 
     # 5) Score candidates
-    def score_cars(name: str, meta: Dict[str, Any]) -> int:
+    def score_cars(name: str, meta: dict[str, Any]) -> int:
         s = 0
         if sample_token and sample_token in name.upper():
             s += 100
@@ -567,7 +567,7 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: Dict[str, Any]) -> Di
             s += 1
         return s
 
-    def score_fluor(name: str, meta: Dict[str, Any]) -> int:
+    def score_fluor(name: str, meta: dict[str, Any]) -> int:
         s = 0
         if sample_token and sample_token in name.upper():
             s += 100
@@ -585,7 +585,7 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: Dict[str, Any]) -> Di
     fluor_name, _ = max(fluor_candidates, key=lambda nm: score_fluor(*nm))
 
     # 6) Pick the chosen marker
-    chosen_marker: Optional[str] = None
+    chosen_marker: str | None = None
     for mk in marker_priority:
         if mk in fluor_name:
             chosen_marker = mk
@@ -615,8 +615,8 @@ def compute_myelin_average_for_series(
     spectrum_folder: str,
     reference_image: np.ndarray,
     foci_params: dict,
-    myelin_params: Optional[dict] = None,
-) -> Dict[str, Any]:
+    myelin_params: dict | None = None,
+) -> dict[str, Any]:
     """
     Compute a myelin-only average spectrum for a hyperspectral *folder*.
 
@@ -651,7 +651,7 @@ def compute_myelin_average_for_series(
         logger.warning("[MyelinAvg] wavenumbers look off: %.1f–%.1f cm^-1", wmin, wmax)
 
     # 2) Build corrected hyperspectral stack (N, H, W): East-shadows + reference division.
-    stack_corr: List[np.ndarray] = []
+    stack_corr: list[np.ndarray] = []
     for p in nd2_paths:
         with ND2Reader(p) as nd2:
             nd2.iter_axes = ""  # single plane expected
@@ -728,7 +728,7 @@ def compute_myelin_average_for_series(
             marker="",
         )
 
-    row: Dict[str, Any] = dict(fit)
+    row: dict[str, Any] = dict(fit)
     row.update(
         {
             "Series": series,
@@ -744,7 +744,7 @@ def process_hyperspectral_series(
     spectrum_folder: str,
     reference_image: np.ndarray,
     output_path: str,
-    foci_params: Dict[str, Any],
+    foci_params: dict[str, Any],
 ) -> None:
     """
     Process a hyperspectral series to extract droplet intensities and summary.
@@ -758,8 +758,9 @@ def process_hyperspectral_series(
     - Export Raw/Normalized/Peak Fits sheets and a summary figure + ratio heatmap.
     """
     from skimage.filters import gaussian
+
     from .analysis import max_project_fluorescence  # local import avoids circular
-    from .peakfit import start_debug_capture, chi2_add  # import here once
+    from .peakfit import chi2_add, start_debug_capture  # import here once
     from .visualize import debug_display_3way_segmentation
 
     assert config is not None, (
@@ -847,7 +848,7 @@ def process_hyperspectral_series(
     if len(nd2_files) != 32:
         raise ValueError(f"Expected 32 images in the series, but found {len(nd2_files)}.")
 
-    corrected_images: List[np.ndarray] = []
+    corrected_images: list[np.ndarray] = []
     for nd2_file in nd2_files:
         with ND2Reader(nd2_file) as nd2:
             raw_image = np.nan_to_num(nd2.get_frame_2D(c=CARS_CH))
@@ -1102,7 +1103,7 @@ def process_hyperspectral_series(
     lipid_labels = measure.label(lipid_mask)
     _save_labeled_mask_images(lipid_labels, mask_image, spectrum_folder)
 
-    lipid_data: List[List[Any]] = []
+    lipid_data: list[list[Any]] = []
     cell_marker_report = cell_marker  # report only if intracellular
     for region in measure.regionprops(lipid_labels):
         lipid_id = region.label
@@ -1138,8 +1139,8 @@ def process_hyperspectral_series(
     wavelengths_nm = [801.0 - 0.5 * i for i in range(32)]
     wavenumbers = [compute_wavenumber(wl) for wl in wavelengths_nm]
 
-    header_row_wavelengths = {k: "" for k in lipid_df_raw.columns}
-    header_row_wavenumbers = {k: "" for k in lipid_df_raw.columns}
+    header_row_wavelengths = dict.fromkeys(lipid_df_raw.columns, "")
+    header_row_wavenumbers = dict.fromkeys(lipid_df_raw.columns, "")
     for i, col in enumerate([f"Wavenumber {i + 1}" for i in range(32)]):
         header_row_wavelengths[col] = wavelengths_nm[i]
         header_row_wavenumbers[col] = wavenumbers[i]
@@ -1159,11 +1160,11 @@ def process_hyperspectral_series(
     lipid_df_norm = lipid_df_norm.rename(columns=rename_map)
 
     # --- Peak fitting (optional) ---
-    peak_df: Optional[pd.DataFrame] = None
+    peak_df: pd.DataFrame | None = None
     try:
         x_cm1 = np.array(wavenumbers, dtype=float)
         spectral_cols_raw = [f"Wavenumber {i + 1}" for i in range(32)]
-        peak_rows: List[Dict[str, Any]] = []
+        peak_rows: list[dict[str, Any]] = []
         for _, r in lipid_df_raw.iterrows():
             # 1) Get raw spectrum
             y_raw = r[spectral_cols_raw].to_numpy(dtype=float)
@@ -1236,7 +1237,7 @@ def process_hyperspectral_series(
 
     # --- Ratio heatmap (2930 / 2850) ---
     ratio_map = np.full_like(lipid_labels, fill_value=-1, dtype=np.float32)
-    ratio_values: List[float] = []
+    ratio_values: list[float] = []
 
     col_2850 = "Wavenumber 9"
     col_2930 = "Wavenumber 19"

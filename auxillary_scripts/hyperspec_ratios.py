@@ -12,15 +12,14 @@ Adds cortical layer parsing from file paths (L1..L6, WM) and produces:
     * Intracellular_Lipidated_Lipofuscin_Points(9 columns, individual ratios)
 """
 
-from pathlib import Path
-import re
 import math
+import re
+from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
-from typing import Dict
-
 
 # ---------------------------------------------------------------------
 # Hardcoded paths for Spyder
@@ -78,7 +77,7 @@ LEGEND_LABELS = {
     "AD44": r"AD $ \it{APOE} \ \varepsilon4/\varepsilon4 $",
 }
 
-COLORS: Dict[str, str] = {
+COLORS: dict[str, str] = {
     "Control": "#1f77b4",  # blue
     "AD33": "#c000c0",  # magenta
     "AD44": "#d62728",  # red

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Mapping, Sequence, Tuple
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
@@ -15,7 +15,7 @@ from .constants import EAST_SHADOWS_KERNEL, LOG_LEVEL
 logger = logging.getLogger(__name__)
 logger.setLevel(LOG_LEVEL)
 
-RGBTuple = Tuple[int, int, int]
+RGBTuple = tuple[int, int, int]
 
 
 def apply_east_shadows_filter(image: np.ndarray) -> np.ndarray:

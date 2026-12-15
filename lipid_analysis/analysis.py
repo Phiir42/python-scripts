@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import os
 import re
-from typing import Dict, Iterable, List, Mapping, MutableMapping, Optional, Tuple
+from collections.abc import Iterable, Mapping, MutableMapping
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -25,20 +25,19 @@ from .constants import CARS_CH, LOG_LEVEL, VERBOSE
 from .imaging import composite_fluorescence, get_corrected_cars_stack, get_fluorescence_stack
 from .io_utils import ensure_subdirectory, save_composite_images
 from .segmentation import (
+    assess_low_feature,
+    colocalize_objects_3d,
     find_foci,
     process_fluorescence_channel,
     process_fluorescence_stack,
-    assess_low_feature,
-    colocalize_objects_3d,
 )
 from .visualize import debug_display_3way_segmentation, debug_display_dapi
-
 
 logger = logging.getLogger(__name__)
 logger.setLevel(LOG_LEVEL)
 
-Results = List[MutableMapping[str, object]]
-Summary = List[MutableMapping[str, object]]
+Results = list[MutableMapping[str, object]]
+Summary = list[MutableMapping[str, object]]
 
 
 # --------------------------------------------------------------------------- #
@@ -93,7 +92,7 @@ def max_project_fluorescence(
 
     total_z = nd2obj.sizes.get("z", 1)
     gaussian_sigma = float(fluoro_params.get("gaussian_sigma", 0.0) or 0.0)
-    slices: List[np.ndarray] = []
+    slices: list[np.ndarray] = []
 
     for z_slice in range(total_z):
         raw = nd2obj.get_frame_2D(v=position, c=ch_index, z=z_slice)
@@ -111,12 +110,12 @@ def analyze_3way_intracellular_objects(
     labeled_pure_lipo_3d: np.ndarray,
     cell_mask_3d: np.ndarray,
     cars_stack: np.ndarray,
-    auto_stack: Optional[np.ndarray],
+    auto_stack: np.ndarray | None,
     file_name: str,
     z_stack: int,
     pixel_size_microns: float,
-    lamp2_mask_3d: Optional[np.ndarray] = None,
-) -> Tuple[Results, Summary]:
+    lamp2_mask_3d: np.ndarray | None = None,
+) -> tuple[Results, Summary]:
     """
     Quantify pure lipid, lipid+lipofuscin, and pure lipofuscin objects per cell.
 
@@ -294,7 +293,7 @@ def process_nd2_pair(
     cars_path: str,
     reference_image: np.ndarray,
     config: Mapping[str, object],
-) -> Tuple[Results, Summary]:
+) -> tuple[Results, Summary]:
     """
     Process a fluorescence/CARS ND2 pair and return (results, summary).
 
@@ -313,7 +312,7 @@ def process_nd2_pair(
     autofluorescence_params = config["morphology_params"]["autofluorescence_params"]  # type: ignore[index]
 
     # Determine analysis marker from fluorescence filename (first token hit)
-    analysis_marker_hit: Optional[str] = None
+    analysis_marker_hit: str | None = None
     for test_marker in config["file_keywords"]["fluorescence_markers"]:  # type: ignore[index]
         if test_marker in os.path.basename(fluorescence_path):
             analysis_marker_hit = test_marker
@@ -384,7 +383,7 @@ def process_nd2_pair(
             corrected_cars_slice = corrected_cars_stack.max(axis=0)
 
             # Quick fluorescence preview composite (alias-aware; no filename gating)
-            fluor_images_for_display: Dict[str, np.ndarray] = {}
+            fluor_images_for_display: dict[str, np.ndarray] = {}
             H, W = corrected_cars_slice.shape
             for cm in chosen_cell_markers:  # type: ignore[assignment]
                 try:
@@ -420,7 +419,7 @@ def process_nd2_pair(
 
             # Build per-slice myelin masks → 3-D myelin array (Z, H, W)
             try:
-                myelin_masks_z: List[np.ndarray] = []
+                myelin_masks_z: list[np.ndarray] = []
                 for z in range(corrected_cars_stack.shape[0]):
                     z_img = corrected_cars_stack[z]
 
@@ -463,7 +462,7 @@ def process_nd2_pair(
                 myelin_3d = np.zeros_like(corrected_cars_stack, dtype=bool)
 
             # Per-slice CARS droplet/foci mask (3-D)
-            cars_foci_masks_z: List[np.ndarray] = []
+            cars_foci_masks_z: list[np.ndarray] = []
             for z in range(corrected_cars_stack.shape[0]):
                 mask_z = find_foci(corrected_cars_stack[z], **foci_params)
                 cars_foci_masks_z.append(mask_z.astype(bool, copy=False))
@@ -471,7 +470,7 @@ def process_nd2_pair(
 
             # Autofluorescence channel (optional)
             auto_ch_idx = config["channel_map"].get("Autofluorescence")  # type: ignore[index]
-            auto_slice: Optional[np.ndarray] = None  # 2-D MIP (for debug)
+            auto_slice: np.ndarray | None = None  # 2-D MIP (for debug)
             auto_mask_3d = np.zeros_like(corrected_cars_stack, dtype=bool)  # (Z,H,W) default
             if auto_ch_idx is not None:
                 # 3-D AF stack
@@ -485,14 +484,14 @@ def process_nd2_pair(
                 auto_slice = auto_stack.max(axis=0)
 
                 # Per-slice AF mask (3-D)
-                af_masks_z: List[np.ndarray] = []
+                af_masks_z: list[np.ndarray] = []
                 for z in range(auto_stack.shape[0]):
                     af_z = find_foci(auto_stack[z], **autofluorescence_params)  # type: ignore[arg-type]
                     af_masks_z.append(af_z.astype(bool, copy=False))
                 auto_mask_3d = np.stack(af_masks_z, axis=0)
 
             # LAMP2 (optional)
-            lamp2_mask_3d: Optional[np.ndarray] = None
+            lamp2_mask_3d: np.ndarray | None = None
             lamp2_ch_idx = config["channel_map"].get("LAMP2", None)  # type: ignore[index]
             if lamp2_ch_idx is not None:
                 try:
@@ -507,7 +506,7 @@ def process_nd2_pair(
                         "lamp2_params",
                         config["morphology_params"]["autofluorescence_params"],  # type: ignore[index]
                     )
-                    lamp2_masks_z: List[np.ndarray] = []
+                    lamp2_masks_z: list[np.ndarray] = []
                     from skimage.morphology import dilation
 
                     for z in range(lamp2_stack.shape[0]):
@@ -684,7 +683,7 @@ def process_nd2_pair(
                     )
 
             # Save composite images (all channels)
-            fluor_images_for_composite: Dict[str, np.ndarray] = {}
+            fluor_images_for_composite: dict[str, np.ndarray] = {}
             for marker_name, ch_idx in config["channel_map"].items():  # type: ignore[index]
                 if ch_idx is None:
                     continue

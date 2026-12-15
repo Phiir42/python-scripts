@@ -3,22 +3,21 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional, Tuple, Dict, List, Set
 
 import numpy as np
 from scipy import ndimage as ndi
-from skimage import feature, segmentation, measure
-from skimage.measure import label
+from skimage import feature, measure, segmentation
 from skimage.filters import (
     gaussian,
+    sobel,
     threshold_li,
     threshold_local,
     threshold_otsu,
     threshold_sauvola,
     threshold_triangle,
     threshold_yen,
-    sobel,
 )
+from skimage.measure import label
 from skimage.morphology import closing, disk, opening, remove_small_objects
 
 from .constants import LOG_LEVEL
@@ -226,12 +225,12 @@ def process_fluorescence_stack(
     exclude_dark_regions: bool = True,
     dark_threshold: float = 50,
     min_hole_size: int = 20_000,
-    min_voxels_3d: Optional[int] = None,
+    min_voxels_3d: int | None = None,
     debug: bool = False,
     # NEW: optional fallback knobs (all disabled by default)
-    bad_slice_frac_threshold: Optional[float] = None,
-    bad_slice_max_components: Optional[int] = None,
-    bad_slice_use_mip_if_fraction_over: Optional[float] = None,
+    bad_slice_frac_threshold: float | None = None,
+    bad_slice_max_components: int | None = None,
+    bad_slice_use_mip_if_fraction_over: float | None = None,
     clip_to_mip_mask: bool = False,
 ) -> np.ndarray:
     """
@@ -337,7 +336,7 @@ def find_foci(
     separate_objects: bool = True,
     morph_op: str = "opening",
     morph_radius: int = 3,
-    min_snr: Optional[float] = None,
+    min_snr: float | None = None,
     debug: bool = False,
 ) -> np.ndarray:
     """
@@ -491,9 +490,9 @@ def assess_low_feature(
     edge_q: float = 1.5,
     edge_min_frac: float = 0.16,
     lap_var_thresh: float = 4.8e-3,
-    snr_thresh: Optional[float] = 0.285,
+    snr_thresh: float | None = 0.285,
     debug: bool = False,
-) -> Tuple[bool, dict]:
+) -> tuple[bool, dict]:
     """
     Heuristically decide if the image is "low-feature" (flat/poor contrast).
 
@@ -586,7 +585,7 @@ def colocalize_objects_3d(
     min_overlap: int,
     af_multi_min_count: int = 3,
     af_cover_frac: float = 0.25,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Label and colocalize in 3-D.
     Returns: (labeled_pure_lipid_3d, labeled_lipo_lipid_3d, labeled_pure_lipo_3d).
@@ -614,7 +613,7 @@ def colocalize_objects_3d(
     af_sizes = np.bincount(af_labels.ravel(), minlength=max_aid + 1)
 
     # Build AF -> list of (cid, overlap)
-    af_to_cids: Dict[int, List[Tuple[int, int]]] = {aid: [] for aid in range(1, max_aid + 1)}
+    af_to_cids: dict[int, list[tuple[int, int]]] = {aid: [] for aid in range(1, max_aid + 1)}
     for cid in range(1, max_cid + 1):
         cid_mask = cars_labels == cid
         if not np.any(cid_mask):
@@ -627,8 +626,8 @@ def colocalize_objects_3d(
         for aid in np.nonzero(counts >= int(min_overlap))[0]:
             af_to_cids[int(aid)].append((cid, int(counts[int(aid)])))
 
-    consumed_af: Set[int] = set()
-    assigned_cids: Set[int] = set()
+    consumed_af: set[int] = set()
+    assigned_cids: set[int] = set()
     next_pure_lipid_id = 1
     next_lipo_lipid_id = 1
     next_pure_lipo_id = 1

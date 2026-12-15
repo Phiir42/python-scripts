@@ -1,7 +1,8 @@
 # run_largearea_regex.py
 import os
 import re
-import subprocess, sys
+import subprocess
+import sys
 
 # Ensure subprocesses can import largearea_layers and lipid_analysis
 THIS_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -106,7 +107,7 @@ def run_on_regex_sets(data_root: str) -> None:
         status_txt = os.path.join(dirpath, "LargeArea", "_STATUS.txt")
         if os.path.isfile(status_txt):
             try:
-                with open(status_txt, "r", encoding="utf-8") as fh:
+                with open(status_txt, encoding="utf-8") as fh:
                     txt = fh.read()
                 # Parse counts from the status file
                 # Expected line: "Succeeded: X | Failed: Y | Total: Z"

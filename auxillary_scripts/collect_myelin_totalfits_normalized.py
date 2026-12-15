@@ -23,14 +23,14 @@ Requirements:
 """
 
 from __future__ import annotations
+
 import os
 import re
 from pathlib import Path
-from typing import List, Tuple, Optional, Dict, Any
+from typing import Any
 
 import numpy as np
 import pandas as pd
-
 
 # ── USER SETTINGS ─────────────────────────────────────────────────────────────
 ROOT_DIR = Path(r"D:\OneDrive - Stanford\Research Documents\AD Project\2025")
@@ -84,7 +84,8 @@ X_CM1 = [
 
 # ── Classifier hookup (prefer your module, fallback to a local copy) ─────────
 def _import_classifier():
-    import importlib.util, sys
+    import importlib.util
+    import sys
 
     if CLASSIFY_RULES_PATH and CLASSIFY_RULES_PATH.exists():
         mod_name = "classify_rules_ext"  # avoid name clash with any installed module
@@ -116,7 +117,7 @@ def _parse_yfit(cell) -> np.ndarray:
     if s.startswith("[") and s.endswith("]"):
         s = s[1:-1]
     parts = re.split(r"\s+", s.strip())
-    vals: List[float] = []
+    vals: list[float] = []
     for p in parts:
         if not p:
             continue
@@ -141,7 +142,7 @@ def _label_for_row(row: pd.Series, default: str) -> str:
     return default
 
 
-def _height_proxy(A: Optional[float], w: Optional[float]) -> float:
+def _height_proxy(A: float | None, w: float | None) -> float:
     """
     Peak height proxy in the |sum|^2 model ~ (A^2)/(w^2) when w>0,
     else fallback to A^2; negatives are naturally handled by squaring.
@@ -167,23 +168,23 @@ def _safe_div(num: float, den: float) -> float:
 
 # ── Data collection ──────────────────────────────────────────────────────────
 def collect_myelin_fits_and_features(
-    root: Path, x_vec: List[float]
-) -> Tuple[pd.DataFrame, pd.DataFrame, List[str]]:
+    root: Path, x_vec: list[float]
+) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     """
     Returns:
       df_rows:     'Myelin_TotalFits' layout (row 1 = x; rows 2..N = y_fit)
       df_features: per-row features for classification
       warnings:    list of warn strings
     """
-    warnings: List[str] = []
+    warnings: list[str] = []
     x_arr = np.array(x_vec, dtype=float).ravel()
     nx = x_arr.size
 
     # y_fit table: first row is x_cm1
-    out_rows: List[List[Optional[float]]] = [["x_cm1"] + list(x_arr)]
+    out_rows: list[list[float | None]] = [["x_cm1"] + list(x_arr)]
 
     # feature rows for classifier
-    feat_records: List[Dict[str, Any]] = []
+    feat_records: list[dict[str, Any]] = []
 
     for dirpath, _dirnames, filenames in os.walk(root):
         for fname in filenames:

@@ -10,7 +10,6 @@ from __future__ import annotations
 from collections import defaultdict
 from pathlib import Path
 from statistics import mean
-from typing import DefaultDict
 
 import openpyxl as oxl
 from openpyxl.styles import Alignment, Font
@@ -43,7 +42,7 @@ START_ROW = HEADER_ROWS + 1  # first numeric row (1-based index)
 # data[metric][layer][cell_type][condition] -> list[float|None]
 DataDict = dict[
     str,
-    dict[str, DefaultDict[str, DefaultDict[str, list[float | None]]]],
+    dict[str, defaultdict[str, defaultdict[str, list[float | None]]]],
 ]
 
 # donor_blocks[cell_type][condition] -> list[str]
@@ -59,7 +58,7 @@ data: DataDict = {
     m: {layer: defaultdict(lambda: defaultdict(list)) for layer in LAYERS} for m in METRICS
 }
 
-rep_counts: dict[str, dict[str, int]] = {ct: {cond: 0 for cond in CONDITIONS} for ct in CELL_TYPES}
+rep_counts: dict[str, dict[str, int]] = {ct: dict.fromkeys(CONDITIONS, 0) for ct in CELL_TYPES}
 
 donor_blocks: DonorBlocks = {ct: {cond: [] for cond in CONDITIONS} for ct in CELL_TYPES}
 

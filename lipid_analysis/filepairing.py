@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
-from typing import Dict, Iterable, List, Mapping, MutableMapping, Optional, Sequence, Set, Tuple
+from collections.abc import Iterable, Mapping, MutableMapping, Sequence
 
 from .constants import LOG_LEVEL
 
@@ -14,7 +14,7 @@ logger.setLevel(LOG_LEVEL)
 
 # Types
 ND2Meta = MutableMapping[str, object]
-ParsedList = List[Tuple[ND2Meta, str]]  # (metadata, full_path)
+ParsedList = list[tuple[ND2Meta, str]]  # (metadata, full_path)
 
 
 # ----------------------------- helpers -------------------------------------
@@ -52,7 +52,7 @@ def _compact_separators(s: str) -> str:
     return s.strip("-_ ").strip()
 
 
-def _parse_stacks_suffix(base_no_ext: str) -> Tuple[str, Optional[int]]:
+def _parse_stacks_suffix(base_no_ext: str) -> tuple[str, int | None]:
     """
     Extract the trailing 'Stacks<Label><Digits>' components from the end of the string.
 
@@ -123,7 +123,7 @@ def parse_nd2_filename(filename: str, config: Mapping[str, object]) -> ND2Meta:
     magnification = mag_kw if _ci_contains(base_lower, mag_kw) else None
 
     # Collect markers present (store canonical strings as given in config)
-    found_markers: Set[str] = set()
+    found_markers: set[str] = set()
     for mk in markers:
         if _ci_contains(base_lower, mk):
             found_markers.add(mk)
@@ -223,7 +223,7 @@ def match_fluoro_and_cars(
     fluoro_list: ParsedList,
     cars_list: ParsedList,
     config: Mapping[str, object],
-) -> Dict[str, Dict[str, str]]:
+) -> dict[str, dict[str, str]]:
     """
     Pair fluorescence (.nd2) files with CARS (.nd2) files by prefix/label/stack number.
 
@@ -253,7 +253,7 @@ def match_fluoro_and_cars(
         Mapping from a composite key to {"fluorescence": path, "CARS": path}.
         The key is: "<prefix>-Stacks<Label><Number>-<CARSMarkers|NoMarkers>".
     """
-    paired_files: Dict[str, Dict[str, str]] = {}
+    paired_files: dict[str, dict[str, str]] = {}
     stack_offset_dict: Mapping[str, int] = config.get("stack_offset", {})  # type: ignore[assignment]
 
     for f_meta, f_path in fluoro_list:
@@ -271,7 +271,7 @@ def match_fluoro_and_cars(
             if f_stacks_num != c_meta["stacks_number"]:
                 continue
 
-            c_markers: Set[str] = c_meta["markers_found"]  # type: ignore[assignment]
+            c_markers: set[str] = c_meta["markers_found"]  # type: ignore[assignment]
             if c_markers and not c_markers.issubset(f_markers):
                 continue
 
@@ -292,7 +292,7 @@ def match_fluoro_and_cars(
 
 def find_nd2_files(
     directory: str, config: Mapping[str, object]
-) -> Tuple[Dict[str, Dict[str, str]], List[str]]:
+) -> tuple[dict[str, dict[str, str]], list[str]]:
     """
     Scan a directory for ND2 files and hyperspectral folders, and produce pairs.
 
@@ -325,7 +325,7 @@ def find_nd2_files(
     hyperspectral_folders : List[str]
         Full paths of folders detected as hyperspectral.
     """
-    hyperspectral_folders: List[str] = []
+    hyperspectral_folders: list[str] = []
     cars_list: ParsedList = []
     fluorescence_list: ParsedList = []
 

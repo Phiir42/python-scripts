@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Mapping, Optional
+from collections.abc import Mapping
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -52,12 +53,12 @@ def debug_display_3way_segmentation(
     lipid_lipofuscin_mask: np.ndarray,
     pure_lipofuscin_mask: np.ndarray,
     cell_mask: np.ndarray,
-    auto_image: Optional[np.ndarray] = None,
-    cars_image: Optional[np.ndarray] = None,
+    auto_image: np.ndarray | None = None,
+    cars_image: np.ndarray | None = None,
     pos_index: int = 0,
     title_suffix: str = "",
-    myelin_mask: Optional[np.ndarray] = None,
-    base_data_dir: Optional[str] = None,
+    myelin_mask: np.ndarray | None = None,
+    base_data_dir: str | None = None,
     file_identifier: str = "",
     show_plots: bool = False,
 ) -> None:
@@ -89,7 +90,7 @@ def debug_display_3way_segmentation(
     """
     import os  # local import to avoid unnecessary top-level dependency
 
-    def to8(img: Optional[np.ndarray]) -> Optional[np.ndarray]:
+    def to8(img: np.ndarray | None) -> np.ndarray | None:
         if img is None:
             return None
         return rescale_intensity(img, in_range="image", out_range=(0, 255)).astype(np.uint8)
@@ -173,7 +174,7 @@ def save_dapi_marker_overlay(
     marker_mask: np.ndarray,
     marker_name: str,
     out_path: str,
-    config: Optional[Mapping[str, Any]] = None,
+    config: Mapping[str, Any] | None = None,
 ) -> None:
     """
     Save an RGBA PNG with DAPI (semi-transparent fill) and marker (opaque outline).

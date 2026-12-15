@@ -33,7 +33,6 @@ This module intentionally avoids any fingerprint-region logic.
 
 from __future__ import annotations
 
-from typing import Dict, List
 
 import numpy as np
 import pandas as pd
@@ -79,9 +78,9 @@ def _pivot_peak_fits_long(df_long: pd.DataFrame) -> pd.DataFrame:
     if width_col is not None:
         df[width_col] = pd.to_numeric(df[width_col], errors="coerce")
 
-    out_rows: List[Dict] = []
+    out_rows: list[dict] = []
     for droplet, grp in df.groupby("Lipid ID", sort=False):
-        row: Dict[str, float] = {"DropletID": droplet}
+        row: dict[str, float] = {"DropletID": droplet}
         centers = grp["Center_cm^-1"].to_numpy(dtype=float)
         amps = grp["Amplitude"].to_numpy(dtype=float)
         widths = grp[width_col].to_numpy(dtype=float) if width_col is not None else None

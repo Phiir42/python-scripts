@@ -26,12 +26,12 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass
-from typing import Any, Dict, List
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
-DEFAULT_RULES: Dict[str, Any] = {
+DEFAULT_RULES: dict[str, Any] = {
     "classes_enabled": ["TG_unsat", "TG_sat", "myelin_like"],
     "min_snr": 5.0,
     "require_3010_se": False,
@@ -53,7 +53,7 @@ DEFAULT_RULES: Dict[str, Any] = {
 class RuleResult:
     label: str
     score: float
-    rules: List[str]
+    rules: list[str]
 
 
 # ---- Numeric safety helpers (added) ----
@@ -116,7 +116,7 @@ def _score_from_margin(val: float, thr: float, kind: str = "gte", width: float =
         return float(sigmoid_pos_stable(d))
 
 
-def classify_row(feat: pd.Series, rules: Dict[str, Any]) -> RuleResult:
+def classify_row(feat: pd.Series, rules: dict[str, Any]) -> RuleResult:
     snr = feat.get("SNR_fit", np.nan)
     if _is_valid(snr) and snr < rules["min_snr"]:
         return RuleResult("uncertain", 0.0, ["low_snr"])
@@ -140,7 +140,7 @@ def classify_row(feat: pd.Series, rules: Dict[str, Any]) -> RuleResult:
         # still allow TG_sat or myelin_like; penalize unsat
         pass
 
-    candidates: List[RuleResult] = []
+    candidates: list[RuleResult] = []
 
     if "TG_unsat" in rules["classes_enabled"] and _is_valid(U):
         c = _score_from_margin(U, rules["U_unsat_min"], "gte", width=0.02)
@@ -234,7 +234,7 @@ def classify_row(feat: pd.Series, rules: Dict[str, Any]) -> RuleResult:
     return best
 
 
-def classify_table(feat_df: pd.DataFrame, rules: Dict[str, Any] | None = None) -> pd.DataFrame:
+def classify_table(feat_df: pd.DataFrame, rules: dict[str, Any] | None = None) -> pd.DataFrame:
     rules = rules or DEFAULT_RULES
     out = []
     for idx, row in feat_df.iterrows():
@@ -249,10 +249,10 @@ def classify_table(feat_df: pd.DataFrame, rules: Dict[str, Any] | None = None) -
     return pd.concat([feat_df.reset_index(drop=True), pd.DataFrame(out)], axis=1)
 
 
-def load_rules(json_path: str | None) -> Dict[str, Any]:
+def load_rules(json_path: str | None) -> dict[str, Any]:
     if not json_path:
         return DEFAULT_RULES.copy()
-    with open(json_path, "r", encoding="utf-8") as f:
+    with open(json_path, encoding="utf-8") as f:
         user = json.load(f)
     rules = DEFAULT_RULES.copy()
     rules.update(user or {})

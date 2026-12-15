@@ -15,7 +15,6 @@ from __future__ import annotations
 import glob
 import logging
 import os
-from typing import List, Optional
 
 import pandas as pd
 
@@ -29,7 +28,7 @@ logger.setLevel(LOG_LEVEL)
 
 def classify_hyperspectral_dir(
     directory: str,
-    rules_json: Optional[str] = None,
+    rules_json: str | None = None,
     write_back: bool = True,
     consolidate: bool = True,
 ) -> str:
@@ -64,7 +63,7 @@ def classify_hyperspectral_dir(
     files = sorted(glob.glob(pattern))
     rules = load_rules(rules_json)
 
-    consolidated_rows: List[pd.DataFrame] = []
+    consolidated_rows: list[pd.DataFrame] = []
 
     for workbook_path in files:
         try:

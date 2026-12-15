@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 from skimage.exposure import rescale_intensity
 from skimage.filters import gaussian
-from .filters import apply_east_shadows_filter
 
 from .constants import LOG_LEVEL
+from .filters import apply_east_shadows_filter
 
 logger = logging.getLogger(__name__)
 logger.setLevel(LOG_LEVEL)
@@ -146,7 +147,7 @@ def colorize_channel(
 
 
 def composite_fluorescence(
-    fluor_images: Dict[str, np.ndarray],
+    fluor_images: dict[str, np.ndarray],
     config_dict: Mapping[str, Any],
 ) -> np.ndarray:
     """

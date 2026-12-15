@@ -23,14 +23,14 @@ Requires:
     - largearea_layers.py (in the same folder as this file)
 """
 
+import glob
 import os
 import sys
-import glob
-import numpy as np
-from typing import Iterable, Tuple, Optional
+from collections.abc import Iterable
 
-from skimage.io import imread, imsave
+import numpy as np
 from skimage.exposure import rescale_intensity
+from skimage.io import imread, imsave
 
 # Add script dir AND its parent (so sibling package 'lipid_analysis' is importable)
 try:
@@ -66,7 +66,7 @@ def _ensure_dir(p: str) -> str:
     return p
 
 
-def _find_mip(folder: str, stub: str) -> Optional[str]:
+def _find_mip(folder: str, stub: str) -> str | None:
     """Try to find an existing TUJ MIP saved by the pipeline."""
     images_dir = os.path.join(folder, "LargeArea", "Images")
     patterns = [
@@ -84,7 +84,7 @@ def _find_mip(folder: str, stub: str) -> Optional[str]:
 def _overlay_rgba(
     base_mip: np.ndarray,
     mask: np.ndarray,
-    color: Tuple[int, int, int] = (0, 255, 255),
+    color: tuple[int, int, int] = (0, 255, 255),
     alpha: float = 0.65,
 ) -> np.ndarray:
     """Create a full-res RGB overlay (no matplotlib)."""
@@ -152,8 +152,8 @@ def run_sweep(
     gaussian_sigmas: Iterable[float],
     closing_radii: Iterable[int],
     alpha: float = 0.65,
-    color: Tuple[int, int, int] = (0, 255, 255),
-    outdir: Optional[str] = None,
+    color: tuple[int, int, int] = (0, 255, 255),
+    outdir: str | None = None,
     force_local: bool = True,
     fill_holes: bool = True,
     min_size: int = 140,

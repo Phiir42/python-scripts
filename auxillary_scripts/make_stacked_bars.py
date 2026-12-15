@@ -33,10 +33,10 @@ from __future__ import annotations
 
 import os
 import re
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-from typing import Optional, List
 
 # -------------------------
 # CONFIG — edit these paths if desired
@@ -80,7 +80,7 @@ DPI = 150
 # -------------------------
 
 
-def _get_col(df: pd.DataFrame, name_like: str) -> Optional[str]:
+def _get_col(df: pd.DataFrame, name_like: str) -> str | None:
     """Case-insensitive column finder with underscore/space tolerance."""
     lc = {c.lower(): c for c in df.columns}
     key = name_like.lower()
@@ -92,7 +92,7 @@ def _get_col(df: pd.DataFrame, name_like: str) -> Optional[str]:
     return None
 
 
-def _get_donor_col(df: pd.DataFrame) -> Optional[str]:
+def _get_donor_col(df: pd.DataFrame) -> str | None:
     """Try to find a 'donor-like' column name."""
     candidates = ["donor", "donor_id", "case_id", "subject_id", "subject", "case"]
     for name in candidates:
@@ -124,7 +124,7 @@ def _extract_donor_token(source_val: object) -> str:
     where we want "AD3a".
 
     Heuristic:
-    1) Split the path on / and \ and look for components that look like
+    1) Split the path on / and \\ and look for components that look like
        donor codes: AD<digits><letter>, e.g. AD3a, AD10b.
        (This will NOT match AD33 / AD44 because those end in digits only.)
     2) If none found in the path components, fall back to a basename-based
@@ -260,7 +260,7 @@ def compute_percentages(df: pd.DataFrame) -> pd.DataFrame:
                 sub_g = sub_obj[sub_obj["__geno__"] == geno]
                 n = len(sub_g)
                 if n == 0:
-                    perc = {b: 0.0 for b in buckets}
+                    perc = dict.fromkeys(buckets, 0.0)
                 else:
                     counts = sub_g["__bucket__"].value_counts(dropna=False)
                     perc = {b: 100.0 * counts.get(b, 0) / n for b in buckets}
@@ -392,7 +392,7 @@ def compute_metric_tables(plot_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataF
 # -------------------------
 
 
-def make_stacked_plots(plot_df: pd.DataFrame, out_dir: str) -> List[str]:
+def make_stacked_plots(plot_df: pd.DataFrame, out_dir: str) -> list[str]:
     os.makedirs(out_dir, exist_ok=True)
 
     # Matplotlib style
@@ -465,7 +465,7 @@ def make_stacked_plots(plot_df: pd.DataFrame, out_dir: str) -> List[str]:
 
 def make_metric_bars(
     metric_df: pd.DataFrame, metric_col: str, ylabel: str, title_suffix: str, out_dir: str
-) -> List[str]:
+) -> list[str]:
     os.makedirs(out_dir, exist_ok=True)
 
     plt.rcParams.update(
@@ -524,7 +524,7 @@ def make_metric_bars(
     return saved
 
 
-def make_stacked_plots_by_donor(plot_df: pd.DataFrame, out_dir: str) -> List[str]:
+def make_stacked_plots_by_donor(plot_df: pd.DataFrame, out_dir: str) -> list[str]:
     """Stacked bars per donor (x-axis = donor, stacks = classification buckets)."""
     os.makedirs(out_dir, exist_ok=True)
 
@@ -607,7 +607,7 @@ def make_stacked_plots_by_donor(plot_df: pd.DataFrame, out_dir: str) -> List[str
 
 def make_metric_bars_by_donor(
     metric_df: pd.DataFrame, metric_col: str, ylabel: str, title_suffix: str, out_dir: str
-) -> List[str]:
+) -> list[str]:
     """Non-stacked metric bars per donor (x-axis = donor, bar color = clinicogenotype)."""
     os.makedirs(out_dir, exist_ok=True)
 

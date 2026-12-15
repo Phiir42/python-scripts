@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any, Dict, List, Mapping, MutableMapping, Tuple
+from collections.abc import Mapping, MutableMapping
+from typing import Any
 
 import cv2
 import numpy as np
@@ -20,8 +21,8 @@ from .imaging import (
 logger = logging.getLogger(__name__)
 logger.setLevel(LOG_LEVEL)
 
-Results = List[MutableMapping[str, Any]]
-Summary = List[MutableMapping[str, Any]]
+Results = list[MutableMapping[str, Any]]
+Summary = list[MutableMapping[str, Any]]
 
 
 def save_results_to_excel(
@@ -91,13 +92,13 @@ def ensure_subdirectory(main_dir: str, sub_name: str = "Images") -> str:
 
 
 def save_composite_images(
-    fluor_images: Dict[str, "np.ndarray"],
-    cars_image: "np.ndarray",
+    fluor_images: dict[str, np.ndarray],
+    cars_image: np.ndarray,
     config_dict: Mapping[str, Any],
     main_dir: str,
     file_stub: str,
     alpha: float = 0.5,
-) -> Tuple[str, str, str]:
+) -> tuple[str, str, str]:
     """
     Save RGB fluorescence composite, 8-bit CARS, and blended overlays as PNG files.
 
