@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """
 Peak-fitting utilities for CARS CH-band spectra.
 
@@ -12,6 +10,8 @@ Features
 - Multi-start (with jitter) and a short polish pass for robust convergence.
 - Batch χ² accumulation utilities and optional plot capture to PDF/PNG/PPTX.
 """
+
+from __future__ import annotations
 
 import logging
 import math
