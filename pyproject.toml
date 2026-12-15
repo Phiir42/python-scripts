@@ -19,3 +19,7 @@ known-first-party = ["lipid_analysis"]
 
 [tool.ruff.format]
 quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: runs the whole pipeline on synthetic data (about two minutes)"]
