@@ -21,6 +21,7 @@ import logging
 import os
 import sys
 
+import numpy as np
 import pandas as pd
 
 from . import constants
@@ -92,8 +93,7 @@ def _inject_global_config(config: dict) -> None:
     _hs.config = config
 
 
-def main() -> None:
-    """CLI entry point."""
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lipid-analysis")
     parser.add_argument(
         "--config",
@@ -128,11 +128,12 @@ def main() -> None:
         default=None,
         help="Override root path for all absolute paths in config.",
     )
-    args = parser.parse_args()
+    return parser
 
-    # Align logging with --verbose
-    _sync_logging_with_verbose(args.verbose)
 
+def _load_run_config(args: argparse.Namespace) -> dict:
+    """Load the config file named by the arguments, apply --root and --verbose,
+    and make the config visible to the modules that read it as a global."""
     cfg_path = _resolve_config_path(args)
     config = load_config(cfg_path)
 
@@ -142,7 +143,7 @@ def main() -> None:
 
         config = resolve_all_paths(config, args.root)
 
-    # Optional: verbose implies alignment debug
+    # --verbose also turns on the alignment debug images
     if args.verbose:
         config.setdefault("debug_alignment", True)
         config.setdefault("debug_output_dir", "Debug")
@@ -152,30 +153,15 @@ def main() -> None:
 
     # Let user config do relative imports (if it references siblings)
     sys.path.insert(0, os.path.dirname(cfg_path))
+    return config
 
-    # --- Key paths
-    data_dir: str = config["paths"]["data_directory"]
-    reference_file = os.path.join(data_dir, "Reference.nd2")
-    reference_output_path = os.path.join(data_dir, "Reference.tif")
-    output_file = os.path.join(data_dir, "analysis_results.xlsx")
 
-    if not os.path.isfile(reference_file):
-        raise FileNotFoundError(f"Reference ND2 not found: {reference_file}")
-
-    # 1) Reference
-    logger.info("Generating reference image from %s", reference_file)
-    reference_image = generate_reference_image(
-        reference_file,
-        reference_output_path,
-        blur_radius_microns=2,
-        target_shape=(2970, 2970),
-        overlap=0.05,
-    )
-    logger.info("Saved reference image to %s", reference_output_path)
-
-    # 2) Paired ND2 processing
+def _process_pairs(
+    paired_files: dict, reference_image: np.ndarray, config: dict
+) -> tuple[list, list]:
+    """Run `process_nd2_pair` on every fluorescence/CARS pair; return all object
+    rows and all summary rows."""
     all_results, all_summary = [], []
-    paired_files, hyperspectral_folders = find_nd2_files(data_dir, config)
     for key_val, paths_dict in paired_files.items():
         label = f"paired run: {key_val}"
         with capture_logs_on_failure(label, enabled=(not constants.VERBOSE)):
@@ -185,8 +171,19 @@ def main() -> None:
             )
             all_results.extend(pair_res)
             all_summary.extend(pair_sum)
+    return all_results, all_summary
 
-    # 3) Hyperspectral processing
+
+def _process_hyperspectral_folders(
+    hyperspectral_folders: list, reference_image: np.ndarray, config: dict
+) -> list[dict]:
+    """
+    Process every hyperspectral folder (droplet workbook per folder) and return
+    one myelin average-fit row per folder.
+
+    The reduced chi-squared summary of all droplet fits is logged at the end.
+    """
+    data_dir: str = config["paths"]["data_directory"]
     hyperspec_params = config["morphology_params"]["foci_params_hyperspectral"]
     chi2_reset()
     myelin_rows = []
@@ -217,28 +214,79 @@ def main() -> None:
                     logger.warning("[PeakFit DEBUG] finish_debug_capture (CLI) failed: %s", exc)
 
     report_chi2_summary()
+    return myelin_rows
 
-    if myelin_rows:
-        out_xlsx = os.path.join(data_dir, "Hyperspectral_Myelin_AverageFits.xlsx")
-        with pd.ExcelWriter(out_xlsx, engine="openpyxl") as writer:
-            pd.DataFrame(myelin_rows).to_excel(
-                writer, sheet_name="Myelin_Average_Fits", index=False
-            )
-        logger.info("[myelin] Wrote per-series myelin average fits → %s", out_xlsx)
+
+def _write_myelin_table(myelin_rows: list[dict], data_dir: str) -> None:
+    if not myelin_rows:
+        return
+    out_xlsx = os.path.join(data_dir, "Hyperspectral_Myelin_AverageFits.xlsx")
+    with pd.ExcelWriter(out_xlsx, engine="openpyxl") as writer:
+        pd.DataFrame(myelin_rows).to_excel(writer, sheet_name="Myelin_Average_Fits", index=False)
+    logger.info("[myelin] Wrote per-series myelin average fits → %s", out_xlsx)
+
+
+def _post_classify(data_dir: str, rules_json: str | None) -> None:
+    """Add rule-based classifications to the hyperspectral workbooks. A failure is
+    logged as a warning and does not stop the run."""
+    from .postclassify import classify_hyperspectral_dir
+
+    try:
+        classify_hyperspectral_dir(
+            data_dir,
+            rules_json=rules_json,
+            write_back=True,
+            consolidate=True,
+        )
+    except Exception as exc:
+        logger.warning("[WARN] Post-classification failed: %s", exc)
+
+
+def main() -> None:
+    """
+    CLI entry point.
+
+    Steps: build the reference image, quantify each fluorescence/CARS pair,
+    process the hyperspectral folders, classify the hyperspectral results
+    (unless --no_classify), then write analysis_results.xlsx.
+    """
+    args = _build_parser().parse_args()
+
+    # Align logging with --verbose
+    _sync_logging_with_verbose(args.verbose)
+
+    config = _load_run_config(args)
+
+    data_dir: str = config["paths"]["data_directory"]
+    reference_file = os.path.join(data_dir, "Reference.nd2")
+    reference_output_path = os.path.join(data_dir, "Reference.tif")
+    output_file = os.path.join(data_dir, "analysis_results.xlsx")
+
+    if not os.path.isfile(reference_file):
+        raise FileNotFoundError(f"Reference ND2 not found: {reference_file}")
+
+    # 1) Reference
+    logger.info("Generating reference image from %s", reference_file)
+    reference_image = generate_reference_image(
+        reference_file,
+        reference_output_path,
+        blur_radius_microns=2,
+        target_shape=(2970, 2970),
+        overlap=0.05,
+    )
+    logger.info("Saved reference image to %s", reference_output_path)
+
+    # 2) Paired ND2 processing
+    paired_files, hyperspectral_folders = find_nd2_files(data_dir, config)
+    all_results, all_summary = _process_pairs(paired_files, reference_image, config)
+
+    # 3) Hyperspectral processing
+    myelin_rows = _process_hyperspectral_folders(hyperspectral_folders, reference_image, config)
+    _write_myelin_table(myelin_rows, data_dir)
 
     # 4) Post-classification
     if not args.no_classify:
-        from .postclassify import classify_hyperspectral_dir
-
-        try:
-            classify_hyperspectral_dir(
-                data_dir,
-                rules_json=args.classify_rules,
-                write_back=True,
-                consolidate=True,
-            )
-        except Exception as exc:
-            logger.warning("[WARN] Post-classification failed: %s", exc)
+        _post_classify(data_dir, args.classify_rules)
 
     # 5) Excel outputs
     save_results_to_excel(all_results, all_summary, output_file)

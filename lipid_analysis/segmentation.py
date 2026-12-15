@@ -227,7 +227,7 @@ def process_fluorescence_stack(
     min_hole_size: int = 20_000,
     min_voxels_3d: int | None = None,
     debug: bool = False,
-    # NEW: optional fallback knobs (all disabled by default)
+    # Fallback for failed slices (all disabled by default)
     bad_slice_frac_threshold: float | None = None,
     bad_slice_max_components: int | None = None,
     bad_slice_use_mip_if_fraction_over: float | None = None,
@@ -240,67 +240,50 @@ def process_fluorescence_stack(
     if stack_3d.ndim != 3:
         raise ValueError(f"Expected a (Z,H,W) stack, got shape {stack_3d.shape}")
 
+    slice_kwargs = {
+        "cell_size": cell_size,
+        "min_size": min_size,
+        "closing_radius": closing_radius,
+        "gaussian_sigma": gaussian_sigma,
+        "fill_holes": fill_holes,
+        "threshold_method": threshold_method,
+        "offset": offset,
+        "exclude_dark_regions": exclude_dark_regions,
+        "dark_threshold": dark_threshold,
+        "min_hole_size": min_hole_size,
+    }
+
     masks = []
-    per_slice_fracs: list[float] = []
-    per_slice_comps: list[int] = []
+    per_slice_fracs: list[float] = []  # fraction of the slice marked as cell
+    per_slice_comps: list[int] = []  # number of separate objects in the slice
     for z in range(stack_3d.shape[0]):
-        mz = process_fluorescence_channel(
-            stack_3d[z],
-            cell_size=cell_size,
-            min_size=min_size,
-            closing_radius=closing_radius,
-            gaussian_sigma=gaussian_sigma,
-            fill_holes=fill_holes,
-            threshold_method=threshold_method,
-            offset=offset,
-            exclude_dark_regions=exclude_dark_regions,
-            dark_threshold=dark_threshold,
-            min_hole_size=min_hole_size,
-            debug=(debug and z == 0),
-        )
+        mz = process_fluorescence_channel(stack_3d[z], **slice_kwargs, debug=(debug and z == 0))
         mz = mz.astype(bool, copy=False)
         masks.append(mz)
-        # badness metrics (only if thresholds provided later)
         frac = float(np.count_nonzero(mz)) / float(mz.size) if mz.size else 0.0
         per_slice_fracs.append(frac)
-        # component count to catch explosions
         labeled = measure.label(mz, connectivity=1)
         per_slice_comps.append(int(labeled.max()))
     m3d = np.stack(masks, axis=0)
 
-    # --- NEW: Pathological-slice fallback using a robust MIP mask ---
+    # Optional fallback for slices whose mask failed (too much foreground or too
+    # many fragments): replace them with the mask of the maximum projection.
     use_frac = bad_slice_frac_threshold is not None
     use_comp = bad_slice_max_components is not None
     use_many = bad_slice_use_mip_if_fraction_over is not None
     if use_frac or use_comp or clip_to_mip_mask:
-        # Build MIP mask once with the same params
         mip = np.max(stack_3d, axis=0) if stack_3d.size else np.zeros_like(stack_3d[0])
-        mip_mask = process_fluorescence_channel(
-            mip,
-            cell_size=cell_size,
-            min_size=min_size,
-            closing_radius=closing_radius,
-            gaussian_sigma=gaussian_sigma,
-            fill_holes=fill_holes,
-            threshold_method=threshold_method,
-            offset=offset,
-            exclude_dark_regions=exclude_dark_regions,
-            dark_threshold=dark_threshold,
-            min_hole_size=min_hole_size,
-            debug=False,
-        ).astype(bool, copy=False)
+        mip_mask = process_fluorescence_channel(mip, **slice_kwargs, debug=False).astype(
+            bool, copy=False
+        )
 
-        bad_idx: np.ndarray | None = None
         if use_frac or use_comp:
-            import numpy as _np
-
-            bad_by_frac = _np.array(per_slice_fracs) >= (
-                bad_slice_frac_threshold or 1.1
-            )  # off if None
-            bad_by_comp = _np.array(per_slice_comps) >= (
-                bad_slice_max_components or _np.iinfo(_np.int32).max
+            # A threshold left as None never flags a slice.
+            bad_by_frac = np.array(per_slice_fracs) >= (bad_slice_frac_threshold or 1.1)
+            bad_by_comp = np.array(per_slice_comps) >= (
+                bad_slice_max_components or np.iinfo(np.int32).max
             )
-            bad_idx = _np.where(bad_by_frac | bad_by_comp)[0]
+            bad_idx = np.where(bad_by_frac | bad_by_comp)[0]
 
             if bad_idx.size > 0:
                 if use_many and (bad_idx.size / m3d.shape[0]) >= float(
@@ -587,18 +570,58 @@ def colocalize_objects_3d(
     af_cover_frac: float = 0.25,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-    Label and colocalize in 3-D.
-    Returns: (labeled_pure_lipid_3d, labeled_lipo_lipid_3d, labeled_pure_lipo_3d).
+    Label CARS and autofluorescence (AF) masks in 3-D and sort the objects into
+    pure lipid, lipid with lipofuscin, and pure lipofuscin.
 
-    Extended logic identical to the 2-D path:
-    - If one AF component touches many CARS components (>= af_multi_min_count)
-      or the total overlapped voxels cover >= af_cover_frac of the AF volume,
-      assign *all* touching CARS to lipidated lipofuscin (no size gate).
-    - Otherwise, fall back to one-to-one pairing with the original size-ratio gate.
+    Objects are 18-connected (``connectivity=2``). See `colocalize_labeled_objects`
+    for the pairing rules.
+
+    Returns
+    -------
+    (labeled_pure_lipid_3d, labeled_lipo_lipid_3d, labeled_pure_lipo_3d)
     """
     cars_labels = label(cars_mask_3d, connectivity=2)
     af_labels = label(af_mask_3d, connectivity=2)
+    return colocalize_labeled_objects(
+        cars_labels,
+        af_labels,
+        min_overlap=min_overlap,
+        af_multi_min_count=af_multi_min_count,
+        af_cover_frac=af_cover_frac,
+    )
 
+
+def colocalize_labeled_objects(
+    cars_labels: np.ndarray,
+    af_labels: np.ndarray,
+    *,
+    min_overlap: int,
+    af_multi_min_count: int = 3,
+    af_cover_frac: float = 0.25,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Sort labeled CARS and AF objects into three categories (2-D or 3-D).
+
+    A CARS object and an AF object overlap when they share at least
+    ``min_overlap`` pixels (voxels in 3-D).
+
+    1. Merged AF granules: if one AF object overlaps ``af_multi_min_count`` or more
+       CARS objects, or the overlaps cover at least ``af_cover_frac`` of the AF
+       object, every CARS object that overlaps it is lipid with lipofuscin and the
+       AF object is used up. No size check is applied.
+    2. Every other CARS object is paired with the AF object it overlaps most. If
+       that overlap reaches ``min_overlap`` and the AF object is between 0.5 and 2
+       times the CARS object's size, the CARS object is lipid with lipofuscin and the
+       AF object is used up; otherwise it is pure lipid.
+    3. AF objects that were not used up are pure lipofuscin.
+
+    Each output is relabeled 1, 2, 3, ... in the order objects were assigned.
+
+    Returns
+    -------
+    (labeled_pure_lipid, labeled_lipo_lipid, labeled_pure_lipo), int32 arrays
+    shaped like the inputs.
+    """
     labeled_pure_lipid = np.zeros_like(cars_labels, dtype=np.int32)
     labeled_lipo_lipid = np.zeros_like(cars_labels, dtype=np.int32)
     labeled_pure_lipo = np.zeros_like(af_labels, dtype=np.int32)

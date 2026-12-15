@@ -21,7 +21,7 @@ from .constants import CARS_CH, LOG_LEVEL, PEAKFIT_DEBUG, VERBOSE
 from .debug_utils import save_alignment_triptych
 from .filters import apply_east_shadows_filter
 from .peakfit import _plot_peak_fit_debug, fit_cars_peaks
-from .segmentation import find_foci, process_fluorescence_channel
+from .segmentation import colocalize_labeled_objects, find_foci, process_fluorescence_channel
 
 logger = logging.getLogger(__name__)
 logger.setLevel(LOG_LEVEL)
@@ -87,113 +87,19 @@ def _colocalize_objects(
     af_cover_frac: float = 0.25,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-    Return labeled masks (pure_lipid, lipid+lipofuscin, pure_lipofuscin)
-    using object-level colocalization with voxel-overlap >= min_overlap.
+    Label 2-D CARS and AF masks (8-connected) and sort the objects into
+    (pure_lipid, lipid+lipofuscin, pure_lipofuscin) label images.
 
-    Extended logic:
-    - If a single AF object touches >= `af_multi_min_count` CARS objects
-      (each meeting `min_overlap`) OR the union of overlaps covers at least
-      `af_cover_frac` of the AF object's voxels, we pair *all* touching CARS
-      objects to that AF object (lipidated lipofuscin) and consume the AF object,
-      **without** enforcing the size-ratio gate. This handles merged AF granules.
-    - Otherwise we fall back to one-to-one pairing with the original size-ratio gate.
+    Uses the same pairing rules as the 3-D path in `analysis.py`; see
+    `segmentation.colocalize_labeled_objects`.
     """
-    cars_labels = measure.label(cars_mask)
-    af_labels = measure.label(af_mask)
-
-    labeled_pure_lipid = np.zeros_like(cars_labels, dtype=np.int32)
-    labeled_lipo_lipid = np.zeros_like(cars_labels, dtype=np.int32)
-    labeled_pure_lipo = np.zeros_like(af_labels, dtype=np.int32)
-
-    # Sizes
-    max_cid = int(cars_labels.max())
-    max_aid = int(af_labels.max())
-    if max_cid == 0 and max_aid == 0:
-        return labeled_pure_lipid, labeled_lipo_lipid, labeled_pure_lipo
-
-    cars_sizes = np.bincount(cars_labels.ravel(), minlength=max_cid + 1)
-    af_sizes = np.bincount(af_labels.ravel(), minlength=max_aid + 1)
-
-    # Build AF -> list of (cid, overlap) for cid that touch this AF with >= min_overlap
-    af_to_cids: dict[int, list[tuple[int, int]]] = {aid: [] for aid in range(1, max_aid + 1)}
-    for cid in range(1, max_cid + 1):
-        cid_mask = cars_labels == cid
-        if not cid_mask.any():
-            continue
-        af_touch = af_labels[cid_mask]
-        if af_touch.size == 0:
-            continue
-        counts = np.bincount(af_touch, minlength=max_aid + 1)
-        counts[0] = 0
-        for aid in np.nonzero(counts >= int(min_overlap))[0]:
-            af_to_cids[int(aid)].append((cid, int(counts[int(aid)])))
-
-    consumed_af: set[int] = set()
-    next_pure_lipid_id = 1
-    next_lipo_lipid_id = 1
-    next_pure_lipo_id = 1
-
-    assigned_cids: set[int] = set()
-
-    # Pass 1: multi-pair rule for merged AF objects
-    for aid, pairs in af_to_cids.items():
-        if not pairs:
-            continue
-        total_overlap = sum(ov for _, ov in pairs)
-        n_touching = len(pairs)
-        size_af = int(af_sizes[aid])
-        if (n_touching >= af_multi_min_count) or (
-            size_af > 0 and (total_overlap / size_af) >= af_cover_frac
-        ):
-            # Assign all touching CARS objects as lipidated lipofuscin (no size gate)
-            for cid, _ in pairs:
-                if cid in assigned_cids:
-                    continue
-                labeled_lipo_lipid[cars_labels == cid] = next_lipo_lipid_id
-                next_lipo_lipid_id += 1
-                assigned_cids.add(cid)
-            consumed_af.add(aid)
-
-    # Pass 2: standard best-match with size-ratio gate for remaining CARS objects
-    for cid in range(1, max_cid + 1):
-        if cid in assigned_cids:
-            continue
-        cid_mask = cars_labels == cid
-        if not cid_mask.any():
-            continue
-        size_lipid = int(cars_sizes[cid])
-        af_touch = af_labels[cid_mask]
-        if af_touch.size == 0:
-            labeled_pure_lipid[cid_mask] = next_pure_lipid_id
-            next_pure_lipid_id += 1
-            continue
-        counts = np.bincount(af_touch, minlength=max_aid + 1)
-        counts[0] = 0
-        best_aid = int(np.argmax(counts))
-        best_overlap = int(counts[best_aid])
-        if best_aid > 0 and best_overlap >= int(min_overlap):
-            size_af = int(af_sizes[best_aid])
-            if (size_af >= 0.5 * size_lipid) and (size_af <= 2.0 * size_lipid):
-                labeled_lipo_lipid[cid_mask] = next_lipo_lipid_id
-                next_lipo_lipid_id += 1
-                consumed_af.add(best_aid)
-            else:
-                labeled_pure_lipid[cid_mask] = next_pure_lipid_id
-                next_pure_lipid_id += 1
-        else:
-            labeled_pure_lipid[cid_mask] = next_pure_lipid_id
-            next_pure_lipid_id += 1
-
-    # Pass 3: any AF not consumed becomes pure lipofuscin
-    for aid in range(1, max_aid + 1):
-        if aid in consumed_af:
-            continue
-        aid_mask = af_labels == aid
-        if aid_mask.any():
-            labeled_pure_lipo[aid_mask] = next_pure_lipo_id
-            next_pure_lipo_id += 1
-
-    return labeled_pure_lipid, labeled_lipo_lipid, labeled_pure_lipo
+    return colocalize_labeled_objects(
+        measure.label(cars_mask),
+        measure.label(af_mask),
+        min_overlap=min_overlap,
+        af_multi_min_count=af_multi_min_count,
+        af_cover_frac=af_cover_frac,
+    )
 
 
 def _save_labeled_mask_images(
@@ -481,7 +387,9 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: dict[str, Any]) -> di
     except Exception:
         pass
 
-    # 3) Scan main data directory for ND2s with the right stacks label
+    # 3) Scan main data directory for ND2s with the right stacks label.
+    # (An earlier version repeated this scan as a "relaxed pass" when a list came
+    # back empty; the repeat used identical rules and so always found the same files.)
     data_dir = cfg["paths"]["data_directory"]
     cars_candidates: list[tuple[str, dict[str, Any]]] = []
     fluor_candidates: list[tuple[str, dict[str, Any]]] = []
@@ -497,22 +405,6 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: dict[str, Any]) -> di
             cars_candidates.append((item, meta))
         else:
             fluor_candidates.append((item, meta))
-
-    # 4) Relaxed pass (parity with original)
-    if not cars_candidates or not fluor_candidates:
-        cars_candidates, fluor_candidates = [], []
-        for item in os.listdir(data_dir):
-            if not item.lower().endswith(".nd2"):
-                continue
-            if "largearea" in item.lower():
-                continue
-            meta = parse_nd2_filename(item, cfg)
-            if not stacks_label_matches(meta["stacks_label"], target_stacks_label):
-                continue
-            if meta["contains_cars"]:
-                cars_candidates.append((item, meta))
-            else:
-                fluor_candidates.append((item, meta))
 
     if not cars_candidates:
         raise FileNotFoundError(
@@ -611,6 +503,95 @@ def infer_hyperspectral_mapping(spectrum_folder: str, cfg: dict[str, Any]) -> di
     return ret
 
 
+# --- Hyperspectral series helpers ----------------------------------------------
+
+N_SERIES_FRAMES = 32  # frames per hyperspectral series
+MASK_FRAME_INDEX = 8  # the 9th frame (about 2850 cm^-1) is used to build masks
+PUMP_WAVELENGTH_NM = 1031.0
+
+
+def _series_wavelengths_nm() -> list[float]:
+    """Tunable-laser wavelengths of the 32 frames: 801.0 nm down to 785.5 nm in 0.5 nm steps."""
+    return [801.0 - 0.5 * i for i in range(N_SERIES_FRAMES)]
+
+
+def _wavenumber_cm1(lambda_nm: float) -> float:
+    """Raman shift (cm^-1) probed at ``lambda_nm`` with the fixed 1031 nm beam."""
+    return 1.0e7 * ((1.0 / lambda_nm) - (1.0 / PUMP_WAVELENGTH_NM))
+
+
+def _series_wavenumbers() -> list[float]:
+    """Raman shift (cm^-1) of each of the 32 frames, in frame order."""
+    return [_wavenumber_cm1(wl) for wl in _series_wavelengths_nm()]
+
+
+def _series_index(path: str) -> int | str:
+    """Sort key for series files: the number just before ".nd2", else the path itself."""
+    m = re.search(r"(\d+)(?=\.nd2$)", os.path.basename(path))
+    return int(m.group(1)) if m else path
+
+
+def _load_corrected_frames(nd2_paths: list[str], reference_image: np.ndarray) -> list[np.ndarray]:
+    """Read the CARS frame of each file and correct it (east-shadows filter, then
+    division by the reference image clipped at 1e-6)."""
+    corrected: list[np.ndarray] = []
+    for p in nd2_paths:
+        with ND2Reader(p) as nd2:
+            raw = np.nan_to_num(nd2.get_frame_2D(c=CARS_CH))
+        filtered = apply_east_shadows_filter(raw)
+        den = np.clip(reference_image, 1e-6, None)
+        corrected.append(filtered / den)
+    return corrected
+
+
+def _corrected_cars_mip(
+    nd2: ND2Reader, v_idx: int, reference_image: np.ndarray, foci_params: dict[str, Any]
+) -> np.ndarray:
+    """Maximum projection over z of the corrected CARS channel at position ``v_idx``,
+    each slice blurred with ``foci_params["sigma"]`` when it is above 0."""
+    from skimage.filters import gaussian
+
+    mip_slices = []
+    for z in range(nd2.sizes.get("z", 1)):
+        raw_sl = np.nan_to_num(nd2.get_frame_2D(v=v_idx, c=CARS_CH, z=z)).astype(np.float32)
+        filtered = apply_east_shadows_filter(raw_sl)
+        den = np.clip(reference_image, 1e-6, None)
+        corrected = filtered / den
+        if foci_params.get("sigma", 0) > 0:
+            corrected = gaussian(corrected, sigma=foci_params["sigma"], preserve_range=True)
+        mip_slices.append(corrected)
+    return np.max(np.stack(mip_slices, axis=0), axis=0)
+
+
+def _pearson_r(a: np.ndarray, b: np.ndarray) -> float:
+    """Pearson correlation of two equal-shaped images; -inf if either is constant."""
+    am, a_sd = a.mean(), a.std()
+    bm, b_sd = b.mean(), b.std()
+    if a_sd == 0 or b_sd == 0:
+        return -np.inf
+    return float(((a - am) * (b - bm)).sum() / (a_sd * b_sd * a.size))
+
+
+def _best_position(
+    cars_path: str,
+    ref_img: np.ndarray,
+    reference_image: np.ndarray,
+    foci_params: dict[str, Any],
+) -> tuple[int, float, np.ndarray | None]:
+    """Stage position in ``cars_path`` whose corrected CARS projection best matches
+    ``ref_img``. Returns (position, Pearson r, projection)."""
+    with ND2Reader(cars_path) as nd2:
+        total_v = nd2.sizes.get("v", 1)
+        H = ref_img.astype(np.float32)
+        best_v, best_r, best_mip = 0, -np.inf, None
+        for v_idx in range(total_v):
+            C = _corrected_cars_mip(nd2, v_idx, reference_image, foci_params)
+            r = _pearson_r(H, C)
+            if r > best_r:
+                best_r, best_v, best_mip = r, v_idx, C
+    return best_v, best_r, best_mip
+
+
 def compute_myelin_average_for_series(
     spectrum_folder: str,
     reference_image: np.ndarray,
@@ -625,48 +606,31 @@ def compute_myelin_average_for_series(
     peaks on the repaired raw spectrum.
     """
     myelin_params = myelin_params or {}
+    series = os.path.basename(spectrum_folder)
 
     # 1) Gather ND2s in this hyperspectral folder and sort by wavenumber index.
     nd2_names = [f for f in os.listdir(spectrum_folder) if f.lower().endswith(".nd2")]
     if not nd2_names:
-        return {"Series": os.path.basename(spectrum_folder), "Error": "No ND2 files"}
-
-    def _num_key(p: str) -> int | str:
-        m = re.search(r"(\d+)(?=\.nd2$)", os.path.basename(p))
-        return int(m.group(1)) if m else p
-
-    nd2_names = sorted(nd2_names, key=_num_key)
+        return {"Series": series, "Error": "No ND2 files"}
+    nd2_names = sorted(nd2_names, key=_series_index)
     nd2_paths = [os.path.join(spectrum_folder, n) for n in nd2_names]
 
-    # Build wavenumbers exactly like the droplet code path
-    def _compute_wavenumber(lambda_nm: float) -> float:
-        return 1.0e7 * ((1.0 / lambda_nm) - (1.0 / 1031.0))
-
-    wavelengths_nm = [801.0 - 0.5 * i for i in range(32)]
-    wavenumbers = np.array([_compute_wavenumber(wl) for wl in wavelengths_nm], dtype=float)
+    wavenumbers = np.array(_series_wavenumbers(), dtype=float)
 
     # Sanity check: CH stretch should be ~2780–3040 cm^-1
     wmin, wmax = float(np.min(wavenumbers)), float(np.max(wavenumbers))
     if not (2700 <= wmin <= 3045 and 2700 <= wmax <= 3100):
         logger.warning("[MyelinAvg] wavenumbers look off: %.1f–%.1f cm^-1", wmin, wmax)
 
-    # 2) Build corrected hyperspectral stack (N, H, W): East-shadows + reference division.
-    stack_corr: list[np.ndarray] = []
-    for p in nd2_paths:
-        with ND2Reader(p) as nd2:
-            nd2.iter_axes = ""  # single plane expected
-            raw = np.nan_to_num(nd2.get_frame_2D(c=CARS_CH))
-        raw = apply_east_shadows_filter(raw)
-        den = np.clip(reference_image, 1e-6, None)
-        stack_corr.append(raw / den)
-    stack = np.asarray(stack_corr, dtype=float)  # shape: (N, H, W)
-    if stack.ndim != 3 or stack.shape[0] < 9:
-        return {"Series": os.path.basename(spectrum_folder), "Error": "Unexpected stack shape"}
+    # 2) Corrected hyperspectral stack (N, H, W)
+    stack = np.asarray(_load_corrected_frames(nd2_paths, reference_image), dtype=float)
+    if stack.ndim != 3 or stack.shape[0] < MASK_FRAME_INDEX + 1:
+        return {"Series": series, "Error": "Unexpected stack shape"}
 
-    # 3) 9th frame => masks
-    base9 = stack[8]  # 0-based index for "9th" wavenumber frame
+    # 3) Masks from the 9th frame
+    base9 = stack[MASK_FRAME_INDEX]
 
-    # 3a) Other features (droplets) mask
+    # 3a) Droplets ("other features")
     droplet_mask = find_foci(
         base9,
         sigma=float(foci_params.get("sigma", 1.0) or 0.0),
@@ -679,7 +643,8 @@ def compute_myelin_average_for_series(
         debug=bool(VERBOSE),
     )
 
-    # 3b) Myelin mask (permissive gate; no watershed)
+    # 3b) Myelin (permissive threshold; no watershed). A missing or zero
+    # std_dev_multiplier gives 0.6 and 0.8 respectively, as in earlier versions.
     my_mask = find_foci(
         base9,
         sigma=float(myelin_params.get("sigma", 1.0) or 1.0),
@@ -696,27 +661,17 @@ def compute_myelin_average_for_series(
     )
     my_frac = float(np.count_nonzero(my_mask)) / float(my_mask.size)
 
-    # 3c) Subtract out all droplet pixels.
+    # 3c) Myelin pixels that are not droplets
     keep_mask = np.logical_and(my_mask, ~droplet_mask)
-    n_pix = int(np.count_nonzero(keep_mask))
-    if n_pix == 0:
-        return {
-            "Series": os.path.basename(spectrum_folder),
-            "Error": "Empty myelin-minus-droplets mask",
-        }
+    if not np.any(keep_mask):
+        return {"Series": series, "Error": "Empty myelin-minus-droplets mask"}
 
-    # 4) Average spectrum over remaining pixels (one mean per wavenumber).
+    # 4) Mean spectrum over those pixels, repaired, then fitted like the droplets
     y = np.array([np.nanmean(frame[keep_mask]) for frame in stack], dtype=float)
-
-    # 5) Repair glitches (fit routine normalizes internally).
     y_repaired = _repair_zero_glitches(y)
-    y_norm, scale = _normalize_row_max(y_repaired)  # kept for QA
+    _y_norm, scale = _normalize_row_max(y_repaired)  # scale is reported for QA
+    fit = fit_cars_peaks(wavenumbers, y_repaired, config)
 
-    # 6) Fit using the same routine as droplets.
-    series = os.path.basename(spectrum_folder)
-    fit = fit_cars_peaks(wavenumbers, y_repaired, config)  # same call signature
-
-    # 6b) Optional debug plot
     if PEAKFIT_DEBUG:
         _plot_peak_fit_debug(
             wavenumbers,
@@ -754,13 +709,11 @@ def process_hyperspectral_series(
     - Read 32 ND2s in the series; correct each via East-shadows + reference image.
     - Build droplet mask from the 9th corrected image.
     - Align to the best position in a separate CARS ND2 via Pearson similarity.
-    - Build cell mask from fluorescence ND2.
+    - Build cell mask from fluorescence ND2 (skipped when
+      ``config["hyperspec_params"]["cell_agnostic"]`` is True).
     - Export Raw/Normalized/Peak Fits sheets and a summary figure + ratio heatmap.
     """
-    from skimage.filters import gaussian
-
-    from .analysis import max_project_fluorescence  # local import avoids circular
-    from .peakfit import chi2_add, start_debug_capture  # import here once
+    from .peakfit import start_debug_capture
     from .visualize import debug_display_3way_segmentation
 
     assert config is not None, (
@@ -768,8 +721,6 @@ def process_hyperspectral_series(
     )
 
     folder_base = os.path.basename(spectrum_folder)
-
-    # If True, skip all fluorescence/cell-marker logic and run cell-agnostic.
     cell_agnostic = bool(config.get("hyperspec_params", {}).get("cell_agnostic", False))
 
     # Peak-fit debug capture (PNG + multi-page PDF, optional PPTX)
@@ -787,7 +738,6 @@ def process_hyperspectral_series(
     cfg_map = config.get("hyperspectral_mapping", {})
     logger.info("Available hyperspectral_mapping keys: %s", list(cfg_map.keys()))
     logger.info("Looking for folder_base: %s", folder_base)
-
     mapping = cfg_map.get(folder_base)
     if mapping is None:
         mapping = infer_hyperspectral_mapping(spectrum_folder, config)
@@ -796,18 +746,165 @@ def process_hyperspectral_series(
         logger.info("[HYPERMAP] Using config mapping: %s", mapping)
 
     data_dir = config["paths"]["data_directory"]
+    cell_marker = "" if cell_agnostic else mapping["cell_marker"]
 
-    # Only require cell_marker if we are NOT in cell-agnostic mode.
-    if cell_agnostic:
-        cell_marker = ""
+    cars_pool, fluor_pool = _candidate_pools(data_dir, mapping, cell_agnostic)
+
+    # --- Load and correct the 32-image hyperspectral series ---
+    nd2_files = sorted(
+        [
+            os.path.join(spectrum_folder, f)
+            for f in os.listdir(spectrum_folder)
+            if f.endswith(".nd2")
+        ],
+        key=_series_index,
+    )
+    if len(nd2_files) != N_SERIES_FRAMES:
+        raise ValueError(f"Expected 32 images in the series, but found {len(nd2_files)}.")
+    corrected_images = _load_corrected_frames(nd2_files, reference_image)
+    mask_image = corrected_images[MASK_FRAME_INDEX]
+
+    # --- Align to the best position across all CARS candidates (Pearson r) ---
+    best_r, best_v, cars_nd2_path = -np.inf, None, None
+    for _name, _meta, fullp in cars_pool:
+        v, r, _mip = _best_position(fullp, mask_image, reference_image, foci_params)
+        if r > best_r:
+            best_r, best_v, cars_nd2_path = r, v, fullp
+    if cars_nd2_path is None:
+        raise RuntimeError(
+            f"No valid CARS candidate produced an alignment score for '{folder_base}'."
+        )
+    logger.info(
+        "[HYPERMAP] Folder=%s, best CARS='%s', v=%s, r=%.3f",
+        folder_base,
+        os.path.basename(cars_nd2_path),
+        str(best_v),
+        best_r,
+    )
+
+    fluor_nd2_path = _choose_fluorescence_file(
+        cars_nd2_path, fluor_pool, cell_marker, data_dir, mapping
+    )
+
+    logger.info("[HYPERMAP] Folder=%s, best v=%s, r=%.3f", folder_base, str(best_v), best_r)
+    if best_v is None:  # safety fallback
+        best_v = 0
+
+    if not cell_agnostic:
+        auto_mip, auto_mask, lamp2_mask, cell_mask = _fluorescence_masks(
+            fluor_nd2_path,
+            cell_marker,
+            best_v,
+            best_r,
+            cars_nd2_path,
+            mask_image,
+            reference_image,
+            foci_params,
+            folder_base,
+        )
     else:
-        cell_marker = mapping["cell_marker"]
+        # No fluorescence: no autofluorescence, LAMP2 or cell mask.
+        auto_mip = None
+        auto_mask = np.zeros_like(mask_image, dtype=bool)
+        lamp2_mask = None
+        cell_mask = np.zeros_like(mask_image, dtype=bool)
 
-    # ---- NEW: Build candidate pools (handles AD4b having two StacksNeurons) ----
+    # --- Droplet masks ---
+    cars_foci_mask = find_foci(mask_image, **foci_params)
+    # Same rule as analysis.py: overlap threshold = min_size used to detect CARS foci
+    min_overlap = int(foci_params.get("min_size", 20))
+    labeled_pure_lipid, labeled_lipo_lipid, labeled_pure_lipo = _colocalize_objects(
+        cars_foci_mask,
+        auto_mask if auto_mip is not None else np.zeros_like(cars_foci_mask, dtype=bool),
+        min_overlap=min_overlap,
+    )
+    pure_lipid_mask = labeled_pure_lipid > 0
+    lipid_lipofuscin_mask = labeled_lipo_lipid > 0
+    pure_lipofuscin_mask = labeled_pure_lipo > 0
+    # "Lipid" = any CARS-positive droplet (pure lipid or lipid+lipofuscin)
+    lipid_mask = pure_lipid_mask | lipid_lipofuscin_mask
+
+    if VERBOSE:
+        if not cell_agnostic:
+            debug_display_3way_segmentation(
+                pure_lipid_mask & cell_mask,
+                lipid_lipofuscin_mask & cell_mask,
+                pure_lipofuscin_mask & cell_mask,
+                cell_mask,
+                auto_image=auto_mip,
+                cars_image=mask_image,
+                pos_index=best_v,
+                title_suffix=f"[{cell_marker}]",
+            )
+        visualize_hyperspectral_mask_overlay(mask_image, lipid_mask)
+
+    lipid_labels = measure.label(lipid_mask)
+    _save_labeled_mask_images(lipid_labels, mask_image, spectrum_folder)
+
+    lipid_df_raw = _droplet_table(
+        lipid_labels,
+        pure_lipid_mask,
+        lipid_lipofuscin_mask,
+        cell_mask,
+        lamp2_mask,
+        corrected_images,
+        cell_marker,
+    )
+
+    # --- Sheets: raw intensities with wavelength/wavenumber header rows, and
+    # intensities normalized to each droplet's maximum ---
+    wavelengths_nm = _series_wavelengths_nm()
+    wavenumbers = _series_wavenumbers()
+    spectral_cols = [f"Wavenumber {i + 1}" for i in range(N_SERIES_FRAMES)]
+
+    header_row_wavelengths = dict.fromkeys(lipid_df_raw.columns, "")
+    header_row_wavenumbers = dict.fromkeys(lipid_df_raw.columns, "")
+    for i, col in enumerate(spectral_cols):
+        header_row_wavelengths[col] = wavelengths_nm[i]
+        header_row_wavenumbers[col] = wavenumbers[i]
+    raw_with_headers = pd.concat(
+        [pd.DataFrame([header_row_wavelengths, header_row_wavenumbers]), lipid_df_raw],
+        ignore_index=True,
+    )
+
+    lipid_df_norm = lipid_df_raw.copy()
+    data_to_normalize = lipid_df_norm[spectral_cols]
+    row_maxes = data_to_normalize.max(axis=1).replace({0: 1})
+    lipid_df_norm[spectral_cols] = data_to_normalize.div(row_maxes, axis=0)
+    rename_map = {col: f"{wavenumbers[i]:.2f}" for i, col in enumerate(spectral_cols)}
+    lipid_df_norm = lipid_df_norm.rename(columns=rename_map)
+
+    peak_df = _fit_droplet_spectra(lipid_df_raw, wavenumbers, spectral_cols, folder_base)
+
+    # --- Write outputs ---
+    with pd.ExcelWriter(output_path) as writer:
+        raw_with_headers.to_excel(writer, sheet_name="Raw Data", index=False)
+        lipid_df_norm.to_excel(writer, sheet_name="Normalized Data", index=False)
+        if peak_df is not None and not peak_df.empty:
+            peak_df.to_excel(writer, sheet_name="Peak Fits", index=False)
+    logger.info("Hyperspectral lipid intensities saved to %s", output_path)
+
+    summary_png = os.path.join(spectrum_folder, "Hyperspectral_PeakFit_Summary.png")
+    try:
+        save_batch_peak_summary(peak_df, lipid_df_norm, wavenumbers, summary_png)
+    except Exception as exc:
+        logger.info("[SummaryPlot] Skipping batch summary: %s", exc)
+
+    _save_ratio_heatmaps(lipid_df_raw, lipid_labels, spectrum_folder)
+
+
+def _candidate_pools(
+    data_dir: str, mapping: dict[str, Any], cell_agnostic: bool
+) -> tuple[list[tuple[str, dict[str, Any], str]], list[tuple[str, dict[str, Any], str]]]:
+    """
+    All ND2 files in ``data_dir`` with the same stacks label as ``mapping["cars_nd2"]``,
+    split into CARS and fluorescence candidates as (name, metadata, full path).
+
+    More than one candidate is possible (for example two "StacksNeurons" sets in
+    AD4b); the caller picks the CARS file that aligns best.
+    """
     from .filepairing import parse_nd2_filename
 
-    # Gather *all* ND2s in data_dir that share the same stacks label as mapping,
-    # and split into CARS vs fluorescence candidates.
     target_stacks_label = parse_nd2_filename(mapping["cars_nd2"], config)["stacks_label"]
     cars_pool = []
     fluor_pool = []
@@ -831,283 +928,169 @@ def process_hyperspectral_series(
         raise FileNotFoundError(
             f"No fluorescence candidates found for stacks '{target_stacks_label}' in {data_dir}"
         )
+    return cars_pool, fluor_pool
 
-    # --- Load and correct the 32-image hyperspectral series ---
-    def _num_key(p: str) -> int | str:
-        m = re.search(r"(\d+)(?=\.nd2$)", os.path.basename(p))
-        return int(m.group(1)) if m else p
 
-    nd2_files = sorted(
-        [
-            os.path.join(spectrum_folder, f)
-            for f in os.listdir(spectrum_folder)
-            if f.endswith(".nd2")
-        ],
-        key=_num_key,
-    )
-    if len(nd2_files) != 32:
-        raise ValueError(f"Expected 32 images in the series, but found {len(nd2_files)}.")
+def _choose_fluorescence_file(
+    cars_nd2_path: str,
+    fluor_pool: list[tuple[str, dict[str, Any], str]],
+    cell_marker: str,
+    data_dir: str,
+    mapping: dict[str, Any],
+) -> str:
+    """
+    Fluorescence ND2 to pair with the chosen CARS file.
 
-    corrected_images: list[np.ndarray] = []
-    for nd2_file in nd2_files:
-        with ND2Reader(nd2_file) as nd2:
-            raw_image = np.nan_to_num(nd2.get_frame_2D(c=CARS_CH))
-            correlated_image = apply_east_shadows_filter(raw_image)
-            den = np.clip(reference_image, 1e-6, None)
-            c_image = correlated_image / den
-            corrected_images.append(c_image)
+    Among files with the same prefix as the CARS file, prefer one whose name
+    contains ``cell_marker`` (for example MAP2 rather than TUJ); otherwise take
+    the first with that prefix; otherwise fall back to ``mapping["fluor_nd2"]``.
+    """
+    from .filepairing import parse_nd2_filename
 
-    mask_image = corrected_images[8]  # 9th image (index 8) used for droplet mask
-
-    # --- Align to best position across ALL CARS candidates via Pearson r ---
-    def _pearson_best_v(cars_path: str, ref_img: np.ndarray) -> tuple[int, float, np.ndarray]:
-        from skimage.filters import gaussian
-
-        with ND2Reader(cars_path) as nd2:
-            total_v = nd2.sizes.get("v", 1)
-            H = ref_img.astype(np.float32)
-            Hm, Hs = H.mean(), H.std()
-            best_v_local, best_r_local, best_mip = 0, -np.inf, None
-            for v_idx in range(total_v):
-                mip_slices = []
-                for z in range(nd2.sizes.get("z", 1)):
-                    raw_sl = np.nan_to_num(nd2.get_frame_2D(v=v_idx, c=CARS_CH, z=z)).astype(
-                        np.float32
-                    )
-                    filtered = apply_east_shadows_filter(raw_sl)
-                    den = np.clip(reference_image, 1e-6, None)
-                    corrected = filtered / den
-                    if foci_params.get("sigma", 0) > 0:
-                        corrected = gaussian(
-                            corrected, sigma=foci_params["sigma"], preserve_range=True
-                        )
-                    mip_slices.append(corrected)
-                C = np.max(np.stack(mip_slices, axis=0), axis=0)
-                Cm, Cs = C.mean(), C.std()
-                r = (
-                    -np.inf
-                    if (Hs == 0 or Cs == 0)
-                    else float(((H - Hm) * (C - Cm)).sum() / (Hs * Cs * H.size))
-                )
-                if r > best_r_local:
-                    best_r_local, best_v_local, best_mip = r, v_idx, C
-        return best_v_local, best_r_local, best_mip
-
-    # Score *each* CARS candidate using the already-built mask_image (9th corrected frame)
-    best_tuple = (-np.inf, None, None, None)  # (r, v, path, mip_best)
-    for _name, _meta, fullp in cars_pool:
-        v, r, mip = _pearson_best_v(fullp, mask_image)
-        if r > best_tuple[0]:
-            best_tuple = (r, v, fullp, mip)
-    best_r, best_v, cars_nd2_path, cars_mip_best = best_tuple
-
-    if cars_nd2_path is None:
-        raise RuntimeError(
-            f"No valid CARS candidate produced an alignment score for '{folder_base}'."
-        )
-
-    logger.info(
-        "[HYPERMAP] Folder=%s, best CARS='%s', v=%s, r=%.3f",
-        folder_base,
-        os.path.basename(cars_nd2_path),
-        str(best_v),
-        best_r,
-    )
-
-    # Choose the fluorescence ND2 whose prefix matches the chosen CARS prefix.
-    # If multiple (e.g., MAP2 vs TUJ), keep the one whose name contains the resolved marker
-    # for this hyperspectral folder; otherwise fall back to any with matching prefix.
-    chosen_cars_meta = parse_nd2_filename(os.path.basename(cars_nd2_path), config)
-    cars_prefix = chosen_cars_meta["prefix"]
-
-    # Prefer exact prefix match; then prefer names containing the resolved marker (MAP2/TUJ)
+    cars_prefix = parse_nd2_filename(os.path.basename(cars_nd2_path), config)["prefix"]
     preferred = []
     fallback = []
-    marker_token = (
-        cell_marker  # already resolved via resolve_marker_name in infer_hyperspectral_mapping
-    )
     for fname, meta, fullp in fluor_pool:
         if meta["prefix"] == cars_prefix:
-            (preferred if (marker_token and marker_token in fname) else fallback).append(
+            (preferred if (cell_marker and cell_marker in fname) else fallback).append(
                 (fname, meta, fullp)
             )
-
     if preferred:
-        fluor_nd2_path = preferred[0][2]
-    elif fallback:
-        fluor_nd2_path = fallback[0][2]
-    else:
-        # Absolute fallback: use the one from mapping (original behavior)
-        fluor_nd2_path = os.path.join(data_dir, mapping["fluor_nd2"])
+        return preferred[0][2]
+    if fallback:
+        return fallback[0][2]
+    return os.path.join(data_dir, mapping["fluor_nd2"])
 
-    cars_img_for_overlay = mask_image  # keep the same overlay reference
 
-    logger.info("[HYPERMAP] Folder=%s, best v=%s, r=%.3f", folder_base, str(best_v), best_r)
-    if best_v is None:  # safety fallback
-        best_v = 0
+def _fluorescence_masks(
+    fluor_nd2_path: str,
+    cell_marker: str,
+    best_v: int,
+    best_r: float,
+    cars_nd2_path: str,
+    mask_image: np.ndarray,
+    reference_image: np.ndarray,
+    foci_params: dict[str, Any],
+    folder_base: str,
+) -> tuple[np.ndarray | None, np.ndarray, np.ndarray | None, np.ndarray]:
+    """
+    Autofluorescence, LAMP2 and cell masks at stage position ``best_v`` of the
+    fluorescence file. Also saves the alignment triptych when
+    ``config["debug_alignment"]`` or VERBOSE is set.
 
-    if not cell_agnostic:
-        # --- Build cell/auto/LAMP2 masks from fluorescence ND2 ---
-        with ND2Reader(fluor_nd2_path) as fl_nd2:
-            ch_idx = config["channel_map"][cell_marker]
-            fluoro_mip = max_project_fluorescence(
-                fl_nd2,
-                ch_index=ch_idx,
-                position=best_v,
-                fluoro_params=config["morphology_params"]["fluorescence_params"],
-            )
+    Returns (auto_mip or None, auto_mask, lamp2_mask or None, cell_mask).
+    """
+    from .analysis import max_project_fluorescence  # local import avoids a circular import
 
-            # DEBUG: save alignment triptych (Hyperspec 2850, matched Fluor z, matched CARS z)
-            try:
-                if config.get("debug_alignment", False) or VERBOSE:
-                    with ND2Reader(cars_nd2_path) as cars_nd2_dbg:
-                        mip_slices_dbg = []
-                        for z in range(cars_nd2_dbg.sizes.get("z", 1)):
-                            raw_sl = np.nan_to_num(
-                                cars_nd2_dbg.get_frame_2D(v=best_v, c=CARS_CH, z=z)
-                            ).astype(np.float32)
-                            filtered = apply_east_shadows_filter(raw_sl)
-                            den = np.clip(reference_image, 1e-6, None)
-                            corrected = filtered / den
-                            if foci_params.get("sigma", 0) > 0:
-                                corrected = gaussian(
-                                    corrected, sigma=foci_params["sigma"], preserve_range=True
-                                )
-                            mip_slices_dbg.append(corrected)
-                        cars_mip_best = np.max(np.stack(mip_slices_dbg, axis=0), axis=0)
-
-                    out_dir = os.path.join(
-                        config["paths"]["data_directory"], config.get("debug_output_dir", "Debug")
-                    )
-                    out_png = os.path.join(
-                        out_dir, f"align_{folder_base}_z{best_v}_r{best_r:.3f}.png"
-                    )
-                    save_alignment_triptych(
-                        out_png,
-                        mask_image,
-                        fluoro_mip,
-                        cars_mip_best,
-                        label=folder_base,
-                        chosen_z=best_v,
-                        corr_value=best_r,
-                        show=config.get("debug_alignment_show_plots", False),
-                    )
-            except Exception as exc:
-                if VERBOSE:
-                    logger.info("[DEBUG] alignment triptych failed: %s", exc)
-
-            auto_ch = config["channel_map"].get("Autofluorescence")
-            if auto_ch is not None:
-                with ND2Reader(fluor_nd2_path) as fl_nd22:
-                    auto_mip = max_project_fluorescence(
-                        fl_nd22,
-                        ch_index=auto_ch,
-                        position=best_v,
-                        fluoro_params=config["morphology_params"]["autofluorescence_params"],
-                    )
-                auto_mask = find_foci(
-                    auto_mip,
-                    **config["morphology_params"]["autofluorescence_params"],
-                    debug=VERBOSE,
-                )
-            else:
-                auto_mip = None
-                auto_mask = np.zeros_like(mask_image, dtype=bool)
-
-            lamp2_mask = None
-            lamp2_ch = config["channel_map"].get("LAMP2")
-            if lamp2_ch is not None:
-                with ND2Reader(fluor_nd2_path) as fl_nd22:
-                    lamp2_mip = max_project_fluorescence(
-                        fl_nd22,
-                        ch_index=lamp2_ch,
-                        position=best_v,
-                        fluoro_params=config["morphology_params"]["fluorescence_params"],
-                    )
-                lamp2_params = config["morphology_params"].get(
-                    "lamp2_params", config["morphology_params"]["autofluorescence_params"]
-                )
-                lamp2_mask = find_foci(lamp2_mip, **lamp2_params, debug=VERBOSE)
-                lamp2_mask = dilation(lamp2_mask, disk(1))
-            lamp2_available = lamp2_mask is not None
-
-        # --- Cell mask thresholding with per-marker overrides ---
-        fluorescence_params = config["morphology_params"]["fluorescence_params"]
-        marker_thresholds = config.get("marker_thresholds", {}).get(cell_marker, {})
-        threshold_method = marker_thresholds.get(
-            "threshold_method", fluorescence_params.get("threshold_method", "otsu")
+    morphology = config["morphology_params"]
+    with ND2Reader(fluor_nd2_path) as fl_nd2:
+        ch_idx = config["channel_map"][cell_marker]
+        fluoro_mip = max_project_fluorescence(
+            fl_nd2,
+            ch_index=ch_idx,
+            position=best_v,
+            fluoro_params=morphology["fluorescence_params"],
         )
-        offset_val = marker_thresholds.get("offset", fluorescence_params.get("offset", 1.0))
 
-        cell_mask = process_fluorescence_channel(
-            fluoro_mip,
-            cell_size=fluorescence_params["cell_size"],
-            min_size=fluorescence_params["min_size"],
-            closing_radius=fluorescence_params["closing_radius"],
-            gaussian_sigma=fluorescence_params["gaussian_sigma"],
-            fill_holes=fluorescence_params["fill_holes"],
-            threshold_method=threshold_method,
-            offset=offset_val,
-            exclude_dark_regions=fluorescence_params.get("exclude_dark_regions", True),
-            dark_threshold=fluorescence_params.get("dark_threshold", 50),
-            min_hole_size=fluorescence_params.get("min_hole_size", 20000),
-            debug=False,
-        )
-    else:
-        # Cell-agnostic branch: no fluorescence, no AF, no LAMP2, no cell mask.
-        auto_mip = None
-        auto_mask = np.zeros_like(mask_image, dtype=bool)
+        # Debug: alignment triptych (hyperspectral 2850 frame, fluorescence, matched CARS)
+        try:
+            if config.get("debug_alignment", False) or VERBOSE:
+                with ND2Reader(cars_nd2_path) as cars_nd2_dbg:
+                    cars_mip_best = _corrected_cars_mip(
+                        cars_nd2_dbg, best_v, reference_image, foci_params
+                    )
+                out_dir = os.path.join(
+                    config["paths"]["data_directory"], config.get("debug_output_dir", "Debug")
+                )
+                out_png = os.path.join(out_dir, f"align_{folder_base}_z{best_v}_r{best_r:.3f}.png")
+                save_alignment_triptych(
+                    out_png,
+                    mask_image,
+                    fluoro_mip,
+                    cars_mip_best,
+                    label=folder_base,
+                    chosen_z=best_v,
+                    corr_value=best_r,
+                    show=config.get("debug_alignment_show_plots", False),
+                )
+        except Exception as exc:
+            if VERBOSE:
+                logger.info("[DEBUG] alignment triptych failed: %s", exc)
+
+        auto_ch = config["channel_map"].get("Autofluorescence")
+        if auto_ch is not None:
+            with ND2Reader(fluor_nd2_path) as fl_nd22:
+                auto_mip = max_project_fluorescence(
+                    fl_nd22,
+                    ch_index=auto_ch,
+                    position=best_v,
+                    fluoro_params=morphology["autofluorescence_params"],
+                )
+            auto_mask = find_foci(auto_mip, **morphology["autofluorescence_params"], debug=VERBOSE)
+        else:
+            auto_mip = None
+            auto_mask = np.zeros_like(mask_image, dtype=bool)
+
         lamp2_mask = None
-        lamp2_available = False
-        cell_mask = np.zeros_like(mask_image, dtype=bool)
+        lamp2_ch = config["channel_map"].get("LAMP2")
+        if lamp2_ch is not None:
+            with ND2Reader(fluor_nd2_path) as fl_nd22:
+                lamp2_mip = max_project_fluorescence(
+                    fl_nd22,
+                    ch_index=lamp2_ch,
+                    position=best_v,
+                    fluoro_params=morphology["fluorescence_params"],
+                )
+            lamp2_params = morphology.get("lamp2_params", morphology["autofluorescence_params"])
+            lamp2_mask = find_foci(lamp2_mip, **lamp2_params, debug=VERBOSE)
+            lamp2_mask = dilation(lamp2_mask, disk(1))
 
-    # --- Droplet masks and overlays ---
-    cars_foci_mask = find_foci(mask_image, **foci_params)
-
-    # Use the same rule as analysis.py: overlap threshold = min_size used to detect CARS foci
-    min_overlap = int(foci_params.get("min_size", 20))
-
-    labeled_pure_lipid, labeled_lipo_lipid, labeled_pure_lipo = _colocalize_objects(
-        cars_foci_mask,
-        auto_mask if auto_mip is not None else np.zeros_like(cars_foci_mask, dtype=bool),
-        min_overlap=min_overlap,
+    # Cell mask, with per-marker threshold overrides
+    fluorescence_params = morphology["fluorescence_params"]
+    marker_thresholds = config.get("marker_thresholds", {}).get(cell_marker, {})
+    threshold_method = marker_thresholds.get(
+        "threshold_method", fluorescence_params.get("threshold_method", "otsu")
     )
+    offset_val = marker_thresholds.get("offset", fluorescence_params.get("offset", 1.0))
+    cell_mask = process_fluorescence_channel(
+        fluoro_mip,
+        cell_size=fluorescence_params["cell_size"],
+        min_size=fluorescence_params["min_size"],
+        closing_radius=fluorescence_params["closing_radius"],
+        gaussian_sigma=fluorescence_params["gaussian_sigma"],
+        fill_holes=fluorescence_params["fill_holes"],
+        threshold_method=threshold_method,
+        offset=offset_val,
+        exclude_dark_regions=fluorescence_params.get("exclude_dark_regions", True),
+        dark_threshold=fluorescence_params.get("dark_threshold", 50),
+        min_hole_size=fluorescence_params.get("min_hole_size", 20000),
+        debug=False,
+    )
+    return auto_mip, auto_mask, lamp2_mask, cell_mask
 
-    # Boolean views for visualization and downstream logic
-    pure_lipid_mask = labeled_pure_lipid > 0
-    lipid_lipofuscin_mask = labeled_lipo_lipid > 0
-    pure_lipofuscin_mask = labeled_pure_lipo > 0
 
-    # “Lipid” = any CARS-positive droplet (pure lipid or lipid+lipofuscin)
-    lipid_mask = pure_lipid_mask | lipid_lipofuscin_mask
+def _droplet_table(
+    lipid_labels: np.ndarray,
+    pure_lipid_mask: np.ndarray,
+    lipid_lipofuscin_mask: np.ndarray,
+    cell_mask: np.ndarray,
+    lamp2_mask: np.ndarray | None,
+    corrected_images: list[np.ndarray],
+    cell_marker: str,
+) -> pd.DataFrame:
+    """
+    One row per droplet: ID, category, location, cell marker, LAMP2 overlap and the
+    mean corrected intensity in each of the 32 frames.
 
-    intracellular_pure_lipid = pure_lipid_mask & cell_mask
-    intracellular_lipid_lipofuscin = lipid_lipofuscin_mask & cell_mask
-    intracellular_pure_lipofuscin = pure_lipofuscin_mask & cell_mask
-
-    if VERBOSE:
-        if not cell_agnostic:
-            debug_display_3way_segmentation(
-                intracellular_pure_lipid,
-                intracellular_lipid_lipofuscin,
-                intracellular_pure_lipofuscin,
-                cell_mask,
-                auto_image=auto_mip,
-                cars_image=cars_img_for_overlay,
-                pos_index=best_v,
-                title_suffix=f"[{cell_marker}]",
-            )
-        visualize_hyperspectral_mask_overlay(mask_image, lipid_mask)
-
-    # --- Per-droplet intensity table ---
-    lipid_labels = measure.label(lipid_mask)
-    _save_labeled_mask_images(lipid_labels, mask_image, spectrum_folder)
-
+    The category is read at the droplet's centroid. A droplet is intracellular if
+    any of its pixels is in the cell mask; only intracellular droplets get the
+    cell marker.
+    """
     lipid_data: list[list[Any]] = []
-    cell_marker_report = cell_marker  # report only if intracellular
     for region in measure.regionprops(lipid_labels):
         lipid_id = region.label
         r0, c0 = (int(region.centroid[0]), int(region.centroid[1]))
+        rows, cols = region.coords[:, 0], region.coords[:, 1]
 
         if pure_lipid_mask[r0, c0]:
             category = "Lipid"
@@ -1116,63 +1099,41 @@ def process_hyperspectral_series(
         else:
             category = "Lipofuscin"
 
-        intensities = [
-            np.mean(img[region.coords[:, 0], region.coords[:, 1]]) for img in corrected_images
-        ]
-        is_intra = np.any(cell_mask[region.coords[:, 0], region.coords[:, 1]])
+        intensities = [np.mean(img[rows, cols]) for img in corrected_images]
+        is_intra = np.any(cell_mask[rows, cols])
         location = "Intracellular" if is_intra else "Extracellular"
-        marker_for_row = cell_marker_report if is_intra else ""
-        lamp2_coloc = bool(
-            lamp2_available and np.any(lamp2_mask[region.coords[:, 0], region.coords[:, 1]])
-        )
+        marker_for_row = cell_marker if is_intra else ""
+        lamp2_coloc = bool(lamp2_mask is not None and np.any(lamp2_mask[rows, cols]))
 
         lipid_data.append([lipid_id, category, location, marker_for_row, lamp2_coloc] + intensities)
 
-    wnum_cols = [f"Wavenumber {i + 1}" for i in range(32)]
+    wnum_cols = [f"Wavenumber {i + 1}" for i in range(N_SERIES_FRAMES)]
     columns_raw = ["Lipid ID", "Category", "Location", "Cell Marker", "LAMP2_Coloc"] + wnum_cols
-    lipid_df_raw = pd.DataFrame(lipid_data, columns=columns_raw)
+    return pd.DataFrame(lipid_data, columns=columns_raw)
 
-    # --- Normalized sheet and header rows for raw sheet ---
-    def compute_wavenumber(lambda_nm: float) -> float:
-        return 1.0e7 * ((1.0 / lambda_nm) - (1.0 / 1031.0))
 
-    wavelengths_nm = [801.0 - 0.5 * i for i in range(32)]
-    wavenumbers = [compute_wavenumber(wl) for wl in wavelengths_nm]
+def _fit_droplet_spectra(
+    lipid_df_raw: pd.DataFrame,
+    wavenumbers: list[float],
+    spectral_cols: list[str],
+    folder_base: str,
+) -> pd.DataFrame | None:
+    """
+    Fit each droplet's spectrum (`peakfit.fit_cars_peaks`) and return one row per
+    fitted peak, or None if fitting fails for any droplet.
 
-    header_row_wavelengths = dict.fromkeys(lipid_df_raw.columns, "")
-    header_row_wavenumbers = dict.fromkeys(lipid_df_raw.columns, "")
-    for i, col in enumerate([f"Wavenumber {i + 1}" for i in range(32)]):
-        header_row_wavelengths[col] = wavelengths_nm[i]
-        header_row_wavenumbers[col] = wavenumbers[i]
+    Spectra are fitted raw, after repairing isolated zero frames; the fit
+    normalizes internally. Reduced chi-squared values are added to the batch
+    summary (`peakfit.chi2_add`).
+    """
+    from .peakfit import chi2_add
 
-    raw_with_headers = pd.concat(
-        [pd.DataFrame([header_row_wavelengths, header_row_wavenumbers]), lipid_df_raw],
-        ignore_index=True,
-    )
-
-    lipid_df_norm = lipid_df_raw.copy()
-    spectral_cols = [f"Wavenumber {i + 1}" for i in range(32)]
-    data_to_normalize = lipid_df_norm[spectral_cols]
-    row_maxes = data_to_normalize.max(axis=1).replace({0: 1})
-    lipid_df_norm[spectral_cols] = data_to_normalize.div(row_maxes, axis=0)
-
-    rename_map = {f"Wavenumber {i + 1}": f"{wavenumbers[i]:.2f}" for i in range(32)}
-    lipid_df_norm = lipid_df_norm.rename(columns=rename_map)
-
-    # --- Peak fitting (optional) ---
-    peak_df: pd.DataFrame | None = None
     try:
         x_cm1 = np.array(wavenumbers, dtype=float)
-        spectral_cols_raw = [f"Wavenumber {i + 1}" for i in range(32)]
         peak_rows: list[dict[str, Any]] = []
         for _, r in lipid_df_raw.iterrows():
-            # 1) Get raw spectrum
-            y_raw = r[spectral_cols_raw].to_numpy(dtype=float)
-
-            # 2) Repair random zero / near-zero spikes
+            y_raw = r[spectral_cols].to_numpy(dtype=float)
             y_repaired = _repair_zero_glitches(y_raw)
-
-            # 3) Fit on RAW (peakfit.py handles normalization internally)
             fit = fit_cars_peaks(x_cm1, y_repaired, config)
 
             if PEAKFIT_DEBUG:
@@ -1186,7 +1147,6 @@ def process_hyperspectral_series(
                     marker=r["Cell Marker"],
                 )
 
-            # 4) accumulate χ² for the batch summary
             chi2_add(
                 series_label=folder_base,
                 droplet_id=int(r["Lipid ID"]),
@@ -1195,7 +1155,6 @@ def process_hyperspectral_series(
                 strategy=str(fit.get("strategy_used", "")),
             )
 
-            # 5) Collect peak rows (include widths and any present peaks)
             peak_indices = sorted(
                 int(k[1:])
                 for k in fit
@@ -1216,34 +1175,26 @@ def process_hyperspectral_series(
                         "FitSuccess": fit.get("success", False),
                     }
                 )
-        peak_df = pd.DataFrame(peak_rows)
+        return pd.DataFrame(peak_rows)
     except Exception as exc:
         logger.info("[PeakFit] Skipping peak fitting: %s", exc)
+        return None
 
-    # --- Write outputs ---
-    with pd.ExcelWriter(output_path) as writer:
-        raw_with_headers.to_excel(writer, sheet_name="Raw Data", index=False)
-        lipid_df_norm.to_excel(writer, sheet_name="Normalized Data", index=False)
-        if peak_df is not None and not peak_df.empty:
-            peak_df.to_excel(writer, sheet_name="Peak Fits", index=False)
-    logger.info("Hyperspectral lipid intensities saved to %s", output_path)
 
-    # --- Summary figure ---
-    summary_png = os.path.join(spectrum_folder, "Hyperspectral_PeakFit_Summary.png")
-    try:
-        save_batch_peak_summary(peak_df, lipid_df_norm, wavenumbers, summary_png)
-    except Exception as exc:
-        logger.info("[SummaryPlot] Skipping batch summary: %s", exc)
-
-    # --- Ratio heatmap (2930 / 2850) ---
+def _save_ratio_heatmaps(
+    lipid_df_raw: pd.DataFrame, lipid_labels: np.ndarray, spectrum_folder: str
+) -> None:
+    """
+    Color each droplet by its 2930/2850 cm^-1 intensity ratio (frames 19 and 9)
+    and save two PNGs in ``spectrum_folder``: one with a colorbar in ratio units
+    and one plain RGB image with a black background.
+    """
     ratio_map = np.full_like(lipid_labels, fill_value=-1, dtype=np.float32)
     ratio_values: list[float] = []
 
-    col_2850 = "Wavenumber 9"
-    col_2930 = "Wavenumber 19"
     col_to_idx = {c: i for i, c in enumerate(lipid_df_raw.columns)}
-    i_2850 = col_to_idx[col_2850]
-    i_2930 = col_to_idx[col_2930]
+    i_2850 = col_to_idx["Wavenumber 9"]
+    i_2930 = col_to_idx["Wavenumber 19"]
 
     for row in lipid_df_raw.itertuples(index=False):
         lipid_id = row[col_to_idx["Lipid ID"]]
@@ -1269,31 +1220,25 @@ def process_hyperspectral_series(
     )
     ratio_rgba = cmap(ratio_norm_clipped)
     ratio_rgb = (ratio_rgba[..., :3] * 255).astype(np.uint8)
+    ratio_rgb[ratio_map < 0] = [0, 0, 0]
 
-    bg_mask = ratio_map < 0
-    ratio_rgb[bg_mask] = [0, 0, 0]
-
-    # --- Ratio heatmap visualization with colorbar legend ---
+    # Figure with a colorbar whose tick labels are in ratio units
     plt.figure(figsize=(6, 6))
     im = plt.imshow(ratio_norm_clipped, cmap=cmap, vmin=0, vmax=1)
     plt.title("Droplet Ratio Map (2930 / 2850) — red→white→yellow", fontsize=12)
     plt.axis("off")
-
-    # --- add legend / colorbar ---
     cbar = plt.colorbar(im, fraction=0.046, pad=0.04)
     cbar.set_label("2930 / 2850 CH Stretch Ratio", rotation=270, labelpad=15)
     cbar.ax.tick_params(labelsize=8, width=0.5)
-    # optional: tick labels converted back to physical ratio values
     tick_vals = np.linspace(0, 1, 6)
     cbar.set_ticks(tick_vals)
     cbar.set_ticklabels([f"{ratio_min + t * (ratio_max - ratio_min):.2f}" for t in tick_vals])
-
     plt.tight_layout()
     out_path_ratio = os.path.join(spectrum_folder, "Ratio_2930_over_2850_withLegend.png")
     plt.savefig(out_path_ratio, dpi=300, bbox_inches="tight")
     plt.close()
 
-    # Also save the RGB heatmap version for reference (no colorbar)
+    # Plain RGB version (no colorbar)
     ratio_bgr = cv2.cvtColor(ratio_rgb, cv2.COLOR_RGB2BGR)
     out_path_ratio_plain = os.path.join(spectrum_folder, "Ratio_2930_over_2850.png")
     cv2.imwrite(out_path_ratio_plain, ratio_bgr)
