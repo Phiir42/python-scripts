@@ -140,7 +140,7 @@ def main():
         reference_image = generate_reference_image(
             os.path.join(data_dir, "Reference.nd2"),
             os.path.join(args.out, "reference", f"{name}_Reference.tif"),
-            blur_radius_microns=2, target_shape=(2970, 2970), overlap=0.05,
+            blur_radius_microns=2, target_shape=None, overlap=0.05,
         )
         pairs, _ = find_nd2_files(data_dir, config)
         for n_pair, (key, paths) in enumerate(pairs.items()):
