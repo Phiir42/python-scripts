@@ -36,8 +36,8 @@ OUTDIR.mkdir(parents=True, exist_ok=True)
 # ---------------------------------------------------------------------
 FILE_GLOB = "Hyperspectral_Results_*.xlsx"
 SHEET_NAME = "Raw Data"
-COL_WN_2850 = "Wavenumber 24"   # 2850 cm^-1
-COL_WN_2930 = "Wavenumber 13"   # 2930 cm^-1
+COL_WN_2850 = "Wavenumber 9"   # 2850 cm^-1
+COL_WN_2930 = "Wavenumber 19"   # 2930 cm^-1
 MIN_I2930 = 0.0                 # drop rows with I2930 <= this value
 
 CONDITIONS = ["Control", "AD33", "AD44"]
@@ -275,7 +275,7 @@ def plot_intracellular_lipid_ratio_by_layer(
     dpi: int = 600,
     spine_w: float = 2.2,
     tick_w: float = 2.0,
-    y_label: str = "Acyl-chain ratio (2850/2930)",
+    y_label: str = "CH2/CH3 ratio (2850/2930)",
     transparent: bool = True,
     y_major_step: float | None = None,     # e.g., 0.1 for fixed spacing; None = auto
     set_ymin_to_zero: bool = False         # usually False for ratios
@@ -508,13 +508,13 @@ def plot_lipid_ratio_by_layer_allcells(
     ax.set_xlim(-0.5, len(LAYER_ORDER) - 0.5)
 
     # Legend inside
-    ax.legend(frameon=False, loc="upper right", fontsize=10)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=1, frameon=True)
 
     # Layout & save
     fig.subplots_adjust(left=0.17, bottom=0.28, right=0.97, top=0.97)
     outdir.mkdir(parents=True, exist_ok=True)
     fpath = outdir / filename
-    fig.savefig(fpath, dpi=dpi, transparent=transparent)
+    fig.savefig(fpath, dpi=dpi, transparent=transparent, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
     return fpath
 

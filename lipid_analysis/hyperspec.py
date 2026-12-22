@@ -1171,7 +1171,7 @@ def process_hyperspectral_series(
     except Exception as exc:
         logger.info("[SummaryPlot] Skipping batch summary: %s", exc)
 
-    # --- Ratio heatmap (2930 / 2850) ---
+    # --- Ratio heatmap (2850 / 2930) ---
     ratio_map = np.full_like(lipid_labels, fill_value=-1, dtype=np.float32)
     ratio_values: List[float] = []
 
@@ -1185,7 +1185,7 @@ def process_hyperspectral_series(
         lipid_id = row[col_to_idx["Lipid ID"]]
         intens_2850 = row[i_2850]
         intens_2930 = row[i_2930]
-        ratio_val = (intens_2930 / intens_2850) if (intens_2850 > 0) else 0.0
+        ratio_val = (intens_2850 / intens_2930) if (intens_2930 > 0) else 0.0
         ratio_map[lipid_labels == lipid_id] = ratio_val
         ratio_values.append(ratio_val)
 
@@ -1212,12 +1212,12 @@ def process_hyperspectral_series(
     # --- Ratio heatmap visualization with colorbar legend ---
     plt.figure(figsize=(6, 6))
     im = plt.imshow(ratio_norm_clipped, cmap=cmap, vmin=0, vmax=1)
-    plt.title("Droplet Ratio Map (2930 / 2850) — red→white→yellow", fontsize=12)
+    plt.title("Droplet Ratio Map (2850 / 2930) — red→white→yellow", fontsize=12)
     plt.axis("off")
 
     # --- add legend / colorbar ---
     cbar = plt.colorbar(im, fraction=0.046, pad=0.04)
-    cbar.set_label("2930 / 2850 CH Stretch Ratio", rotation=270, labelpad=15)
+    cbar.set_label("2850 / 2930 CH Stretch Ratio", rotation=270, labelpad=15)
     cbar.ax.tick_params(labelsize=8, width=0.5)
     # optional: tick labels converted back to physical ratio values
     tick_vals = np.linspace(0, 1, 6)
@@ -1225,12 +1225,12 @@ def process_hyperspectral_series(
     cbar.set_ticklabels([f"{ratio_min + t*(ratio_max - ratio_min):.2f}" for t in tick_vals])
 
     plt.tight_layout()
-    out_path_ratio = os.path.join(spectrum_folder, "Ratio_2930_over_2850_withLegend.png")
+    out_path_ratio = os.path.join(spectrum_folder, "Ratio_2850_over_2930_withLegend.png")
     plt.savefig(out_path_ratio, dpi=300, bbox_inches="tight")
     plt.close()
 
     # Also save the RGB heatmap version for reference (no colorbar)
     ratio_bgr = cv2.cvtColor(ratio_rgb, cv2.COLOR_RGB2BGR)
-    out_path_ratio_plain = os.path.join(spectrum_folder, "Ratio_2930_over_2850.png")
+    out_path_ratio_plain = os.path.join(spectrum_folder, "Ratio_2850_over_2930.png")
     cv2.imwrite(out_path_ratio_plain, ratio_bgr)
     logger.info("Ratio heatmaps saved to %s and %s", out_path_ratio, out_path_ratio_plain)
